@@ -1,0 +1,8 @@
+node_modules
+.svelte-kit
+build
+.DS_Store
+data
+!data/.gitkeep
+static/models
+!static/models/.gitkeep
