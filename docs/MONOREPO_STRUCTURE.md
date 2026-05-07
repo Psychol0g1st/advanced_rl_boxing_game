@@ -1,91 +1,105 @@
-Örömmel elkészítem! Egy monorepo (egy közös kódtár) felépítése tökéletes választás ehhez a projekthez, mivel így a szimulátor (TypeScript) és az ágens (Python) könnyedén osztozhat a közös adatvezérelt rétegen (a JSON katalóguson és a modelleken).
+# RL Boxing Arena — Monorepo Structure
 
-Íme a monorepo könyvtárszerkezetét és a modulok felelősségét bemutató Markdown dokumentáció. Ezt elmentheted például `MONOREPO_STRUCTURE.md` néven.
+This document describes the monorepo layout and the responsibilities of each module.
 
-```markdown
-# RL Bútor Konfigurátor PoC – Monorepo Architektúra
-
-Ez a dokumentum a projekt könyvtárszerkezetét és a modulok felelősségét definiálja. A rendszer egyetlen monorepóban kap helyet, amely szigorúan szétválasztja az adatokat, a 3D szimulációt és a mesterséges intelligenciát, de biztosítja a gyors iterációt és a közös fejlesztési környezetet.
-
-## 📁 A Gyökérkönyvtár (Root) Felépítése
+## Root Structure
 
 ```text
-rl-furniture-poc/
-├── data/                       # Közös adatvezérelt réteg (Metaadatok és .glb modellek)
-├── simulation/                 # SvelteKit + TypeScript / Babylon.js Szimulációs Környezet
-├── ai_agent/                   # Python / Ray RLlib Tanítási Szerver
-├── docs/                       # Minden specifikáció és dokumentáció
-│   ├── ARCHITECTURE.md         # A PoC céljai, szabályai és működési elve
-│   └── MONOREPO_STRUCTURE.md   # A mappaszerkezet és modulok felelősségének leírása
+rl-boxing-arena/
+├── data/                       # Configs, fighter parameters, training logs
+├── simulation/                 # SvelteKit + Babylon.js 2D arena
+├── rl_agent/                   # RL training module placeholder (Python)
+├── docs/                       # Documentation
+├── tools/                      # Repo-level helper scripts (future)
+├── .pi/                        # Pi agent project settings
+├── .node-version               # Required Node.js version
 ├── .gitignore
-└── README.md                   # Projekt belépési pont és rövid összefoglaló
+├── AGENTS.md                   # Pi agent project context
+└── README.md
 ```
 
----
-
-## 📂 1. `data/` – A Közös Adatvezérelt Réteg
-
-Ez a könyvtár helyettesíti a jövőbeli adminisztrációs adatbázist. Mind a szimulátor, mind a Python szerver innen olvassa ki a szabályokat.
+## `data/`
 
 ```text
 data/
-├── parts_catalog.json      # Az alkatrészek (asztallap, láb) definíciói, tömege, és a socketek koordinátái
-├── rules.json              # A kompatibilis csatlakozási pontok (socket) szabályrendszere
-└── models/                 # A 3D vizuális erőforrások
-    ├── table_top.glb       # Asztallap 3D modell (csak mesh és bounding box)
-    └── leg.glb             # Láb 3D modell
+├── fighter_config.json         # Fighter physics and gameplay parameters
+├── ring_config.json            # Ring dimensions and rules
+└── training_logs/              # Episode logs, metrics, replays (future)
 ```
 
----
+Responsibilities:
 
-## 📂 2. `simulation/` – A 3D Szimulátor (Kliens)
+- Source of truth for all game parameters (fighter size, speed, punch range, health, stamina)
+- Version-controlled config files for reproducible training runs
+- Future: replay storage, tournament results, ELO ratings
 
-A TypeScript alapú környezet, amely vizualizálja a teret, futtatja a Havok fizikai motort, és meghatározza az állapotokat[cite: 1]. 
+## `simulation/`
 
 ```text
 simulation/
-├── package.json            # Node.js csomagok (Vite, Babylon.js, ws)
+├── package.json
+├── .node-version
+├── pnpm-workspace.yaml
+├── svelte.config.js
+├── vite.config.ts
 ├── tsconfig.json
-├── vite.config.ts          # Vite build konfiguráció a böngészős futtatáshoz
-└── src/
-    ├── browser.ts          # Belépési pont a böngészős, vizuális bemutató módhoz
-    ├── headless.ts         # Belépési pont a Node.js NullEngine módhoz (RL tanításhoz)[cite: 1]
-    ├── core/
-    │   ├── EngineSetup.ts  # Babylon.js motor és Havok fizika inicializálása[cite: 1]
-    │   └── SceneManager.ts # A 3D jelenet (fények, kamerák, környezet) kezelése
-    ├── entities/
-    │   ├── CatalogLoader.ts# A `data/parts_catalog.json` aszinkron beolvasása
-    │   └── PartBuilder.ts  # A .glb modellek betöltése és a socketek ráillesztése
-    └── bridge/
-        ├── WsClient.ts     # WebSocket kliens, ami kapcsolódik a Python szerverhez[cite: 1]
-        └── StateMapper.ts  # A Babylon.js 3D tér konvertálása Gymnasium által értelmezhető JSON formátummá
+├── src/
+│   ├── app.css
+│   ├── app.html
+│   ├── lib/
+│   │   ├── components/
+│   │   │   ├── SceneCanvas.svelte       # Babylon.js 2D arena canvas
+│   │   │   └── ui/                      # shadcn-svelte generated UI components
+│   │   ├── server/
+│   │   │   └── rl_simulator.ts          # Headless simulation core (Node.js)
+│   │   ├── arena/                       # 2D fight simulation core (future)
+│   │   │   ├── FightEnv.ts
+│   │   │   ├── Fighter.ts
+│   │   │   ├── Physics.ts
+│   │   │   └── Rewards.ts
+│   │   ├── render/                      # Babylon.js renderer overlay (future)
+│   │   │   └── BabylonRenderer.ts
+│   │   ├── types.ts
+│   │   └── utils.ts
+│   └── routes/
+│       ├── +layout.svelte
+│       └── +page.svelte
+└── build/                               # SvelteKit build output (gitignored)
 ```
-* **Kritikus funkció:** Ez a modul kétféleképpen futtatható. Fejlesztéskor a `browser.ts` indul el (hogy lássuk a 3D-t), míg tanításkor a `headless.ts` indul el szerveroldalon, grafika nélkül, a maximális sebességért[cite: 1].
 
----
+Responsibilities:
 
-## 📂 3. `ai_agent/` – A Mesterséges Intelligencia (Szerver)
+- SvelteKit UI and Node adapter backend
+- shadcn-svelte component layer for the entire frontend surface
+- Babylon.js top-down 2D renderer (procedural circle meshes, orthographic camera)
+- Custom 2D physics engine (circle collision, inertia, damping)
+- Headless `NullEngine` or pure TypeScript RL simulator with step/reset API
+- Fighter state machine, punch system, health/stamina, ring-out detection
 
-A Python alapú AI mag, amely az elosztott tanításért, az akciómaszkolásért és a neurális hálózatokért felel. Kifejezetten Apple M1 Max (MPS) architektúrára optimalizálva.
+## `rl_agent/`
+
+Placeholder module for the Python RL training component. The current PoC focuses on the TypeScript simulation core. Once the environment API is stable, a Python bridge (WebSocket, gRPC, or file-based) will connect Stable-Baselines3 / RLlib to the headless simulator.
+
+## `docs/`
 
 ```text
-ai_agent/
-├── requirements.txt        # Python csomagok (ray[rllib], torch, gymnasium, websockets)
-├── train.py                # A fő script, amely elindítja a Ray klasztert és a PPO tanítást[cite: 1]
-├── server/
-│   └── ws_server.py        # Aszinkron WebSocket szerver az állapotok és akciók adásvételéhez[cite: 1]
-├── env/
-│   ├── furniture_env.py    # A Gymnasium egyedi környezet (CustomEnv) implementációja[cite: 1]
-│   └── space_config.py     # A Dict, Box, és Discrete terek (Observation & Action Space) definíciói[cite: 1]
-├── network/
-│   ├── gnn_model.py        # A Gráf Neurális Hálózat (GNN) PyTorch modulja[cite: 1]
-│   └── action_masking.py   # A TorchRLModule kiterjesztése az érvénytelen lépések (-\\infty logit) kizárására[cite: 1]
-└── config/
-    └── curriculum.yaml     # A Curriculum Learning fázisainak beállításai (pl. mikor lépjünk a 2. fázisba)[cite: 1]
-```
-* **Kritikus funkció:** Az `env/furniture_env.py` nem egy önmagában futó fizikai szimuláció, hanem egy "Wrapper" (burkoló osztály), amely fogadja a TypeScript-től a WebSocketen beérkező JSON adatokat, és továbbítja azokat a Ray RLlib algoritmusának[cite: 1].
+docs/
+├── PROJECT.MD                    # Full game design specification
+├── ARCHITECTURE.md               # System architecture and runtime modes
+├── MONOREPO_STRUCTURE.md       # This file
+├── VISUAL_DESIGN.md            # 2D rendering style guide
+└── implementation/
+    └── 01_environment_basics.md  # Development task breakdowns
 ```
 
-Ezzel a struktúrával a projekt gyönyörűen átlátható marad. Ha megvagyunk a dokumentációval, akkor technikailag a nulladik kódolási lépés a `data/parts_catalog.json` pontos felépítése és a TypeScript-oldali betöltésének (`CatalogLoader.ts`) megírása lenne, mivel erre épül a teljes 3D tér és az RL környezet is. 
+## `tools/`
 
-Szeretnéd, hogy ezzel folytassuk?
+Future home for repo-level helper scripts (e.g., batch replay exporters, model converters, data analysis notebooks).
+
+## `.pi/`
+
+```text
+.pi/
+├── settings.json               # Project-local pi settings
+└── sessions/                     # Saved pi sessions (gitignored)
+```

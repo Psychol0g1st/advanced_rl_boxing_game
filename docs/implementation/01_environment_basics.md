@@ -1,52 +1,67 @@
-# Fejlesztési Feladat: RL Konfigurátor Szimulációs Környezet és Frontend (PoC)
+# Development Task: 2D Boxing Arena Environment and Frontend (PoC)
 
-## 1. A Feladat Kontextusa és Célja
-A cél egy moduláris bútor-konfigurátor 3D-s szimulációs környezetének lefejlesztése, amely kiszolgálja mind az emberi felhasználókat (manuális, vizuális mód), mind egy Mesterséges Intelligencia ágenst (Headless mód, WebSocket API-n keresztül)[cite: 2]. A geometria és a csatlakozási pontok (sockets) a `.glb` fájlokba ágyazott `Empty` (TransformNode) objektumokból kerülnek kiolvasásra.
+## 1. Task Context and Goal
 
-## 2. Technológiai Stack
-* **Futtatókörnyezet:** Node.js v24 (LTS).
-* **Keretrendszer:** SvelteKit (Svelte 5 preferált). Cél: `@sveltejs/adapter-node` használata a dedikált szerveroldalhoz.
-* **UI Komponenskönyvtár:** Tailwind CSS alapú Svelte UI package használata kötelező (pl. **shadcn-svelte**, **Skeleton**, vagy **daisyUI**). Cél: gyors, reszponzív és egységes adminisztrációs felület kialakítása.
-* **Adatbázis:** SQLite (pl. `better-sqlite3` + opcionálisan Drizzle ORM). Cél: Egyszerű, gyors, fájl-alapú relációs adatbázis az admin felület és a katalógus kiszolgálására.
-* **3D & Fizika:** Babylon.js (v6+) + Havok Physics.
+Build a top-down 2D combat arena that serves both human users (visual browser mode) and an AI agent (headless mode with an API). The simulation core uses custom 2D math; Babylon.js is for rendering only.
 
-## 3. Architektúra és Felelősségek
+## 2. Technology Stack
 
-A rendszernek három fő pillért kell kiszolgálnia egyetlen kódbázison (monorepo / SvelteKit projekten) belül:
+- **Runtime:** Node.js v24 (LTS)
+- **Framework:** SvelteKit (Svelte 5). Target: `@sveltejs/adapter-node` for dedicated server-side.
+- **UI Component Library:** Official **shadcn-svelte** components on Tailwind CSS v4.
+- **Renderer:** Babylon.js (v8+) — 2D orthographic top-down view, procedural circle meshes.
+- **Physics:** Custom 2D math (NO external physics engine). Circle collision, inertia, damping.
 
-### 3.1. Adatbázis és Szerver API (SvelteKit Backend)
-* Hozd létre az adatbázis sémát a katalógus számára (Alkatrész azonosító, név, `.glb` útvonal, tömeg, metaadatok).
-* Készíts API végpontokat (REST vagy tRPC), amelyeket a kliens és a headless szimulátor hívhat a katalógus adatok lekéréséhez.
+## 3. Architecture and Responsibilities
 
-### 3.2. Headed Mód (Manuális UI - SvelteKit Frontend)
-* Fejlessz egy vizuális Svelte komponenst (Canvas), amely inicializálja a Babylon.js motorját és a Havok fizikát a böngészőben.
-* **UI Integráció:** Építs egy letisztult elrendezést a kiválasztott UI package elemeivel (pl. oldalsáv a katalógusnak Kártyákkal/Listákkal, fő terület a 3D Canvasnek).
-* **Képesség:** A felhasználó a UI-ról (katalógus lista) behúzhat (vagy gombnyomással betehet) alkatrészeket a 3D térbe.
-* **Socket Parsing:** A betöltött `.glb` fájlokból automatikusan olvassa ki a `SOCKET_MALE_...` és `SOCKET_FEMALE_...` nevű `TransformNode`-okat.
-* Mutasson vizuális visszajelzést (pl. kis gömböket) a socketek helyén hibakeresés céljából.
+The system must serve three pillars within a single codebase:
 
-### 3.3. Headless Mód (RL API - Node.js szerveroldal)
-* Mivel a SvelteKit API végpontjai kérés-válasz alapúak, a folyamatos RL szimulációhoz egy dedikált aszinkron futtató környezet kell. 
-* Írj egy dedikált TypeScript szkriptet (pl. `src/lib/server/rl_simulator.ts`), amely a SvelteKit szerver indulásakor, vagy önálló Node.js folyamatként elindul.
-* Ez a szkript a Babylon.js `NullEngine`-jét használja (nincs grafikus renderelés, csak memória és fizika)[cite: 2].
-* Indítson egy **WebSocket (ws)** szervert a definiált porton, amelyen az RL ágens utasításokat küldhet (pl. "Tedd be ezt az alkatrészt ehhez a sockethez"), és visszaküldi az új fizikai állapotot és a szabad socketeket.
+### 3.1. Simulation Core (TypeScript — headless-capable)
+
+- Implement `FightEnv.ts` with `reset()`, `step()`, and `getState()` methods.
+- Implement `Fighter.ts` with body, head, left/right fist state machines.
+- Implement `Physics.ts` with 2D movement, rotation, collision, and damping.
+- All logic must be pure TypeScript with no Babylon.js dependency.
+
+### 3.2. Headed Mode (Manual UI — SvelteKit Frontend)
+
+- Develop a visual Svelte component (`SceneCanvas.svelte`) that initialises Babylon.js with an orthographic top-down camera.
+- **UI Integration:** Build a clean layout with **shadcn-svelte** components (cards, badges, buttons).
+- **Capability:** The user can reset the fight, pause, and control one fighter with keyboard (WASD + Q/E for punches). The other fighter runs a scripted or random policy.
+- Render fighters as procedural circle meshes (body, head, fists) with the color palette from `docs/VISUAL_DESIGN.md`.
+- Display status bars (health, stamina) as GUI overlays or DOM elements.
+
+### 3.3. Headless Mode (RL API — Node.js Server)
+
+- Write a dedicated TypeScript script (`src/lib/server/rl_simulator.ts`) that runs the pure `FightEnv` with no rendering.
+- Expose a step API: accept actions for both fighters, return observations, rewards, done flag, and info.
+- Future: wrap this into a WebSocket or gRPC server for Python agents.
 
 ---
 
-## 4. Elfogadási Kritériumok (Definition of Done)
+## 4. Acceptance Criteria (Definition of Done)
 
-Egyértelmű ellenőrzési célok, amelyek teljesülése esetén a feladat késznek nyilvánítható:
+### Simulation Core Test
+- [ ] `FightEnv.reset()` places two fighters near the center on opposite sides, facing each other, with full health and stamina.
+- [ ] `FightEnv.step([Action, Action])` advances physics by one fixed tick (`dt = 1/60`).
+- [ ] Fighters cannot pass through each other (body circle collision resolves overlap).
+- [ ] Fighters cannot leave the ring without triggering `done = true` with `reason = "ring_out"`.
 
-### Adatbázis és Katalógus teszt
-- [ ] Az adatbázis tartalmaz legalább 2 teszt alkatrészt ("Lap" és "Pillér") a megfelelő `.glb` útvonalakkal.
-- [ ] A `GET /api/catalog` végpont helyesen, JSON formátumban visszaadja az alkatrészek listáját.
+### Punch System Test
+- [ ] `PunchLeft` and `PunchRight` actions trigger fist extension / retraction / cooldown.
+- [ ] Active fists detect collision with opponent head or body.
+- [ ] Head hit reduces `headCurrent` and applies stun.
+- [ ] Body hit reduces `bodyCurrent` and stamina.
+- [ ] KO is triggered when `headCurrent <= 0` or `bodyCurrent <= 0`.
 
-### Headed Mód (Böngészős) Teszt
-- [ ] Az alkalmazás megnyitásakor a felület a kiválasztott UI package komponenseiből (gombok, kártyák, layout) épül fel, és a 3D Canvas hiba nélkül betöltődik.
-- [ ] Gombnyomásra egy `.glb` modell betöltődik a térbe, és a gravitáció hatására leesik (a Havok fizika működik).
-- [ ] A konzolon (vagy a UI-on) megjelenik a betöltött modellből automatikusan kiolvasott összes socket (Név, Típus [Male/Female], és 3D koordináta).
+### Headed Mode (Browser) Test
+- [ ] The SvelteKit app opens with **shadcn-svelte** components and the 2D canvas loads without errors.
+- [ ] The ring and both fighters are visible as colored circles.
+- [ ] Keyboard controls move and rotate the blue fighter; punches animate the fist circles.
+- [ ] Status bars (health, stamina) update in real time.
 
-### Headless Mód (RL API) Teszt
-- [ ] A `NullEngine`-t és WebSocket szervert futtató szkript hiba nélkül elindul terminálból.
-- [ ] Egy külső teszt kliens (pl. Postman vagy egy egyszerű node ws kliens) sikeresen felcsatlakozik a WebSocketre.
-- [ ] A kliens küld egy `{ action: "spawn", partId: "piller_01" }` üzenetet, mire a szerver válaszol az új állapot JSON objektumával, megerősítve, hogy a szimulált 3D térben létrejött az elem, és listázza annak szabad csatlakozási pontjait.
+### Headless Mode (RL API) Test
+- [ ] The headless simulator script starts without errors from the terminal.
+- [ ] A simple test client can call `reset()` and receive valid observation vectors for both fighters.
+- [ ] A sequence of `step()` calls produces deterministic state transitions.
+- [ ] Terminal conditions (ring-out, head KO, body KO, timeout) are reported correctly.

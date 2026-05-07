@@ -1,0 +1,40 @@
+{
+  "name": "rl-boxing-arena-simulation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0 <25"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "rl:headless": "tsx src/lib/server/rl_simulator.ts"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^8.13.1",
+    "@sveltejs/adapter-node": "^5.2.13",
+    "@sveltejs/kit": "^2.20.7",
+    "svelte": "^5.38.6"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "@lucide/svelte": "^1.14.0",
+    "@sveltejs/vite-plugin-svelte": "^6.2.4",
+    "@tailwindcss/vite": "^4.2.4",
+    "@types/node": "^25.6.0",
+    "bits-ui": "^2.18.1",
+    "clsx": "^2.1.1",
+    "shadcn-svelte": "^1.2.7",
+    "svelte-check": "^4.3.2",
+    "tailwind-merge": "^3.5.0",
+    "tailwind-variants": "^3.2.2",
+    "tailwindcss": "^4.2.4",
+    "tsx": "^4.20.6",
+    "tw-animate-css": "^1.4.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.3"
+  }
+}

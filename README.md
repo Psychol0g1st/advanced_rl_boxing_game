@@ -1,58 +1,106 @@
-# RL Bútor Konfigurátor PoC – Technikai Dokumentáció
+# RL Boxing Arena
 
-## 1. Projekt Leírása és Célkitűzések
+A top-down 2D boxing / sumo combat environment for reinforcement learning, built with SvelteKit and Babylon.js.
 
-### Áttekintés
-Ez a projekt egy **Megerősítéses Tanuláson (Reinforcement Learning - RL)** alapuló moduláris bútor-konfigurátor prototípusa (Proof of Concept). A rendszer célja, hogy egy mesterséges intelligencia ágens képes legyen önállóan vagy asszisztált módon funkcionális és fizikailag stabil bútorstruktúrákat (pl. asztalok, polcrendszerek) összeállítani véges számú alkatrészkészletből.
+## What is this?
 
-### Fő Célkitűzések
-* **Intelligens Összeszerelés:** Olyan algoritmus fejlesztése, amely megérti az alkatrészek közötti kapcsolódási pontok (socketek) hierarchiáját.
-* **Fizikai Validáció:** A Babylon.js fizikai motorjának (Havok) segítségével a stabilitás és az ütközések valós idejű ellenőrzése.
-* **Skálázható Architektúra:** A szimulációs környezet (Babylon.js) és a tanítási logika (Ray RLlib) szétválasztása, lehetővé téve a lokális, nagy teljesítményű tanítást.
+Two circular fighters — Blue and Red — face off inside a circular ring. They can punch, push, dodge, and maneuver. The goal is either to knock the opponent out (head or body KO) or push them outside the ring (sumo-style ring-out).
 
----
+The project serves dual purposes:
 
-## 2. Technológiai Stack Specifikáció
+- **Playable prototype:** Watch fights in the browser with real-time 2D rendering.
+- **Trainable RL environment:** Run headless episodes at high speed and stream observations / rewards to an RL agent.
 
-A rendszer két fő pillérre épül, amelyek WebSocketen keresztül kommunikálnak egymással.
+## Tech Stack
 
-### 2.1. Kliens-oldal és Szimulációs Környezet (Frontend / Headless)
-Ez a réteg felel a 3D-s világ megjelenítéséért és a fizikai szimuláció futtatásáért.
+- **Runtime:** Node.js `24.15.0`
+- **Framework:** SvelteKit (`@sveltejs/adapter-node`)
+- **Renderer:** Babylon.js (2D orthographic top-down view)
+- **Physics:** Custom 2D math (circles, inertia, damping — no Havok)
+- **UI:** shadcn-svelte components on Tailwind CSS v4
+- **Package Manager:** pnpm
+- **RL Agent:** Python module placeholder (Stable-Baselines3 / RLlib planned)
 
-* **Nyelv:** TypeScript
-* **3D Motor:** Babylon.js (v6+)
-* **Fizikai Motor:** Havok Physics (ütemezés és ütközésvizsgálat)
-* **Fejlesztői Eszközök:** Vite (gyors HMR és bundle folyamat)
-* **Tanítási Mód (Headless):** Node.js környezetben futó `NullEngine`, amely grafikus kártya nélkül, szerveroldalon futtatja a Babylon.js logikát a tanítási ciklusok alatt.
+## Requirements
 
-### 2.2. RL Tanítási Réteg (Backend / AI)
-Ez a réteg tartalmazza az ágens logikáját és a neurális hálózatokat.
+- Node.js `24.15.0` (see `.node-version`)
+- `pnpm`
 
-* **Nyelv:** Python 3.10+ (Apple Silicon natív)
-* **RL Keretrendszer:** Ray RLlib (PPO - Proximal Policy Optimization algoritmus használatával)
-* **Környezeti Interfész:** Gymnasium (az Observation Space és Action Space definiálására)
-* **Deep Learning Backend:** PyTorch (MPS - Metal Performance Shaders támogatással az M1 Max GPU kihasználásához)
-* **Hálózati Architektúra:** Gráf Neurális Hálózatok (GNN / GAT) az alkatrészek topológiai kapcsolatainak elemzéséhez.
+## First Time Setup
 
-### 2.3. Kommunikációs Réteg (The Bridge)
-A szimulátor és az ágens közötti adatcsere protokollja.
+```bash
+cd simulation
+pnpm install
+```
 
-* **Protokoll:** WebSockets (kétirányú, alacsony latencia)
-* **Üzenetformátum:** JSON-alapú RLlink (állapotok, jutalmak és akciómaszkok átadása)
+## Running
 
----
+### Developer UI (browser visualization)
 
-## 3. Infrastruktúra és Tanítási Környezet
+```bash
+cd simulation
+pnpm dev
+```
 
-A projekt optimalizált futtatási környezete:
-* **Operációs rendszer:** macOS (Sonoma vagy újabb)
-* **Hardver:** Apple M1 Max (96 GB RAM)
-* **Tanítási stratégia:** Lokális, párhuzamosított tanítás több "Rollout Worker" alkalmazásával, ahol a Node.js szimulátorok és a Python tanítási folyamat ugyanazon a gépen, memória-optimalizált módon fut.
+Opens the SvelteKit app with the 2D arena canvas.
 
----
+### Headless RL Simulator
 
-## 4. Jövőbeli Kitekintés (Deployment)
-A betanított modell exportálása **ONNX** formátumba történik, amely az **ONNX Runtime Web** segítségével közvetlenül a felhasználó böngészőjében fog futni, biztosítva a valós idejű, szerveroldali hívásmentes asszisztenciát.
+```bash
+cd simulation
+pnpm rl:headless
+```
 
-## 5. Dokumenálás
-Minden további információ és dokumentáció a /docs mappában található ebben a repóban. Fontos, hogy ha AI ágens vagy a fejlesztő módosít a projektben valamit, akkor egyrészt ellenőrízni, hogy megfelel a leírt szabályoknak vagy ha muszáj módosítani akkor át kell nézni a releváns dokumentáció fájlokat és frissíteni azokat is.
+Runs the headless TypeScript simulation core (no rendering) and exposes an API for the RL agent.
+
+### Smoke Test
+
+```bash
+cd simulation
+pnpm ws:smoke
+```
+
+## Repository Structure
+
+```text
+data/                # Configs, fighter parameter sets, training logs
+simulation/          # SvelteKit + Babylon.js 2D arena (renderer + sim)
+rl_agent/            # Python RL training module (placeholder)
+docs/                # Game design, architecture, visual design, tasks
+tools/               # Helper scripts (e.g., generate test data)
+```
+
+## Implemented Basics (PoC)
+
+- SvelteKit UI with shadcn-svelte components
+- Top-down orthographic Babylon.js canvas
+- Custom 2D physics engine (fighter movement, rotation, collision)
+- Punch system (extend / retract / cooldown phases)
+- Health, stamina, and stun mechanics
+- Ring-out detection
+- Headless simulation runner
+- Ego-centric observation vectors for RL
+- Discrete action space (movement, turning, punching)
+
+## Documentation
+
+| Document | Purpose |
+|---|---|
+| `docs/PROJECT.MD` | Full game design specification (fighters, physics, actions, rewards, training plan) |
+| `docs/ARCHITECTURE.md` | System architecture and runtime modes |
+| `docs/MONOREPO_STRUCTURE.md` | Folder structure and module responsibilities |
+| `docs/VISUAL_DESIGN.md` | 2D rendering style, colors, status bars |
+| `docs/implementation/` | Development task breakdowns |
+
+## Roadmap
+
+1. **Environment Core** — 2D physics, fighter state machine, punch system
+2. **Renderer** — Procedural Babylon.js circles, status bars, orthographic camera
+3. **Random & Scripted Agents** — Baseline opponents for curriculum training
+4. **RL Wrapper** — Gymnasium-like API around the TypeScript sim (or Python bridge)
+5. **Self-Play Training** — PPO with a pool of past policies
+6. **Tournament Evaluation** — Win rate, KO rate, ring-out rate metrics
+
+## License
+
+MIT
