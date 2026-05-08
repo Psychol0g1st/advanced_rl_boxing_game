@@ -14,6 +14,7 @@ export type Fist = {
   velocity: number;
   active: boolean;
   cooldownTicks: number;
+  hasHit: boolean;
 };
 
 // Fighter health and stamina.
@@ -74,6 +75,22 @@ export enum Action {
   MoveBackwardTurnRight = 12
 }
 
+export const ACTION_NAMES: Record<Action, string> = {
+  [Action.Idle]: 'Idle',
+  [Action.MoveForward]: 'MoveForward',
+  [Action.MoveBackward]: 'MoveBackward',
+  [Action.MoveLeft]: 'MoveLeft',
+  [Action.MoveRight]: 'MoveRight',
+  [Action.TurnLeft]: 'TurnLeft',
+  [Action.TurnRight]: 'TurnRight',
+  [Action.PunchLeft]: 'PunchLeft',
+  [Action.PunchRight]: 'PunchRight',
+  [Action.MoveForwardTurnLeft]: 'MoveForwardTurnLeft',
+  [Action.MoveForwardTurnRight]: 'MoveForwardTurnRight',
+  [Action.MoveBackwardTurnLeft]: 'MoveBackwardTurnLeft',
+  [Action.MoveBackwardTurnRight]: 'MoveBackwardTurnRight'
+};
+
 // Global fight state returned by the environment.
 export type FightState = {
   fighters: [Fighter, Fighter];
@@ -97,4 +114,15 @@ export type StepResult = {
     reason?: 'ring_out' | 'head_ko' | 'body_ko' | 'timeout';
     tick: number;
   };
+};
+
+// Lightweight snapshot sent from SceneCanvas to the page for header display.
+export type GameUpdate = {
+  paused: boolean;
+  tick: number;
+  blueWins: number;
+  redWins: number;
+  lastOutcome: string;
+  blue: { headCurrent: number; headMax: number; bodyCurrent: number; bodyMax: number; stamina: number };
+  red:  { headCurrent: number; headMax: number; bodyCurrent: number; bodyMax: number; stamina: number };
 };

@@ -1,6 +1,59 @@
 <script lang="ts">
-  import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '$lib/components/ui/card';
   import SceneCanvas from '$lib/components/SceneCanvas.svelte';
+  import GameHeader from '$lib/components/GameHeader.svelte';
+  import type { GameUpdate } from '$lib/types';
+
+  let canvas: any = $state(null);
+
+  // UI state — kept in sync with canvas via onUpdate callback
+  let paused = $state(false);
+  let tick = $state(0);
+  let blueWins = $state(0);
+  let redWins = $state(0);
+  let lastOutcome = $state('Fight ready');
+  let blueHp = $state('100/100');
+  let redHp = $state('100/100');
+  let blueStamina = $state(100);
+  let redStamina = $state(100);
+  let speed = $state(1);
+  let redMode = $state<'human' | 'scripted'>('human');
+
+  function handleUpdate(info: GameUpdate) {
+    paused = info.paused;
+    tick = info.tick;
+    blueWins = info.blueWins;
+    redWins = info.redWins;
+    lastOutcome = info.lastOutcome;
+    blueHp = `${info.blue.headCurrent.toFixed(0)} / ${info.blue.headMax.toFixed(0)}`;
+    redHp = `${info.red.headCurrent.toFixed(0)} / ${info.red.headMax.toFixed(0)}`;
+    blueStamina = info.blue.stamina;
+    redStamina = info.red.stamina;
+  }
+
+  function togglePause() {
+    canvas?.togglePause();
+  }
+
+  function doStep() {
+    canvas?.stepOnce();
+  }
+
+  function doReset() {
+    canvas?.resetFight();
+    blueWins = 0;
+    redWins = 0;
+    lastOutcome = 'Fight reset';
+  }
+
+  function setSpeed(s: number) {
+    speed = s;
+    canvas?.setSpeed(s);
+  }
+
+  function setRedMode(m: 'human' | 'scripted') {
+    redMode = m;
+    canvas?.setRedMode(m);
+  }
 </script>
 
 <svelte:head>
@@ -11,38 +64,30 @@
   />
 </svelte:head>
 
-<main class="mx-auto flex min-h-screen max-w-[1600px] flex-col gap-6 px-4 py-6 lg:px-6">
-  <Card class="glass-surface rounded-[2rem]">
-    <CardContent class="px-6 py-5">
-      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div class="max-w-3xl">
-          <p class="text-xs uppercase tracking-[0.35em] text-muted-foreground">RL Environment</p>
-          <h1 class="mt-2 font-serif text-4xl leading-tight">Boxing Arena</h1>
-          <p class="mt-3 text-base text-muted-foreground">
-            A top-down 2D combat simulation where two circular fighters compete inside a ring.
-            Built with SvelteKit, Babylon.js, and custom 2D physics.
-          </p>
-        </div>
+<div class="flex h-full flex-col">
+  <GameHeader
+    {paused}
+    {tick}
+    {blueWins}
+    {redWins}
+    {lastOutcome}
+    {speed}
+    {redMode}
+    {blueHp}
+    {redHp}
+    {blueStamina}
+    {redStamina}
+    onTogglePause={togglePause}
+    onStep={doStep}
+    onReset={doReset}
+    onSpeedChange={setSpeed}
+    onRedModeChange={setRedMode}
+  />
 
-        <div class="grid gap-3 sm:grid-cols-2">
-          <Card class="bg-card/70">
-            <CardHeader class="pb-2">
-              <CardDescription>Fighters</CardDescription>
-              <CardTitle class="text-3xl text-primary">2</CardTitle>
-            </CardHeader>
-          </Card>
-          <Card class="bg-card/70">
-            <CardHeader class="pb-2">
-              <CardDescription>Physics</CardDescription>
-              <CardTitle class="text-xl text-secondary">Custom 2D</CardTitle>
-            </CardHeader>
-          </Card>
-        </div>
-      </div>
-    </CardContent>
-  </Card>
-
-  <section class="grid flex-1 gap-6">
-    <SceneCanvas />
-  </section>
-</main>
+  <main class="relative flex-1 min-h-0">
+    <SceneCanvas
+      bind:this={canvas}
+      onUpdate={handleUpdate}
+    />
+  </main>
+</div>

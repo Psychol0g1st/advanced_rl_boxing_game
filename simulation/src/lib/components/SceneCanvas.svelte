@@ -1,95 +1,138 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Card } from '$lib/components/ui/card';
+  import { FightEnv, getFighterGeometry } from '$lib/arena/FightEnv';
+  import { CONFIG } from '$lib/arena/Config';
+  import { initRenderer, renderFrame, resizeRenderer, disposeRenderer } from '$lib/rendering/renderer';
+  import { InputHandler } from '$lib/rendering/input';
+  import type { GameUpdate, FightState, Action } from '$lib/types';
+  import type { RenderState } from '$lib/rendering/types';
 
-  let canvasElement: HTMLCanvasElement;
-  let engine: import('@babylonjs/core').Engine | null = null;
+  type RedControlMode = 'human' | 'scripted';
+  type SpeedMultiplier = 1 | 2 | 4;
+
+  let { onUpdate }: { onUpdate: (info: GameUpdate) => void } = $props();
+
+  let canvasEl: HTMLCanvasElement = $state(null!);
+  let renderState: RenderState | null = null;
+  let env = new FightEnv(Date.now());
+  let fightState: FightState = env.getState();
+  let inputHandler: InputHandler | null = null;
+
+  let _paused = $state(false);
+  let _redMode: RedControlMode = $state('human');
+  let _speed: SpeedMultiplier = $state(1);
+  let _blueWins = $state(0);
+  let _redWins = $state(0);
+  let _lastOutcome = $state('Fight ready');
+  let _lastScoredTick = -1;
+  let _roundEndTimer = 0;
+  let _mounted = false;
+
+  export function togglePause() { _paused = !_paused; emitUpdate(); }
+  export function stepOnce() { doStep(); }
+  export function resetFight() { doReset(); }
+  export function setSpeed(v: number) { _speed = v as SpeedMultiplier; }
+  export function setRedMode(m: string) { _redMode = m as RedControlMode; }
 
   onMount(() => {
-    void initBabylon();
+    _mounted = true;
+    let disposed = false;
+
+    renderState = initRenderer(canvasEl);
+    inputHandler = new InputHandler();
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (renderState) resizeRenderer(renderState, canvasEl.clientWidth, canvasEl.clientHeight);
+    });
+    resizeObserver.observe(canvasEl);
+
+    let accumulator = 0;
+    let previousTime = performance.now();
+    const ROUND_END_DELAY = 2.5;
+
+    renderState.engine.runRenderLoop(() => {
+      const now = performance.now();
+      const rawDt = Math.min(0.08, (now - previousTime) / 1000);
+      previousTime = now;
+
+      if (fightState.done) {
+        _roundEndTimer -= rawDt;
+        if (_roundEndTimer <= 0 && !_paused) {
+          doReset();
+        }
+        accumulator = 0;
+      } else if (!_paused) {
+        accumulator = Math.min(accumulator + rawDt * _speed, 0.25);
+
+        while (accumulator >= CONFIG.dt) {
+          const blueAction = inputHandler!.actionFromKeys('blue');
+          const redAction = _redMode === 'scripted' ? env.scriptedAction(1) : inputHandler!.actionFromKeys('red');
+          const result = env.step([blueAction, redAction]);
+          fightState = env.getState();
+          if (result.done) {
+            handleOutcome();
+            _roundEndTimer = ROUND_END_DELAY;
+          }
+          accumulator -= CONFIG.dt;
+          if (fightState.done) break;
+        }
+        emitUpdate();
+      } else {
+        accumulator = 0;
+      }
+
+      if (renderState) renderFrame(renderState, fightState);
+    });
 
     return () => {
-      engine?.dispose();
+      disposed = true;
+      inputHandler?.dispose();
+      resizeObserver.disconnect();
+      if (renderState) disposeRenderer(renderState);
     };
   });
 
-  async function initBabylon() {
-    const { Engine, Scene, Color4, OrthographicCamera, Vector3, HemisphericLight, MeshBuilder, StandardMaterial, Color3 } =
-      await import('@babylonjs/core');
+  function doReset() {
+    env.reset(Date.now());
+    fightState = env.getState();
+    _paused = false;
+    _lastScoredTick = -1;
+    _lastOutcome = 'Fight reset';
+    _roundEndTimer = 0;
+    emitUpdate();
+  }
 
-    engine = new Engine(canvasElement, true, {
-      preserveDrawingBuffer: true,
-      stencil: true
-    });
+  function doStep() {
+    if (fightState.done) return;
+    const ba = inputHandler!.actionFromKeys('blue');
+    const ra = _redMode === 'scripted' ? env.scriptedAction(1) : inputHandler!.actionFromKeys('red');
+    const result = env.step([ba, ra]);
+    fightState = env.getState();
+    if (result.done) handleOutcome();
+    emitUpdate();
+  }
 
-    const scene = new Scene(engine);
-    scene.clearColor = new Color4(0.96, 0.95, 0.92, 1);
+  function handleOutcome() {
+    if (!fightState.done || fightState.winner === undefined || fightState.tick === _lastScoredTick) return;
+    _lastScoredTick = fightState.tick;
+    if (fightState.winner === 0) _blueWins += 1;
+    if (fightState.winner === 1) _redWins += 1;
+    _lastOutcome = `${fightState.winner === 0 ? 'Blue' : 'Red'} wins by ${fightState.reason?.replace('_', ' ') ?? 'decision'}`;
+  }
 
-    // Top-down orthographic camera
-    const camera = new OrthographicCamera(
-      'camera',
-      -300,
-      300,
-      300,
-      -300,
-      0.1,
-      1000,
-      Vector3.Up(),
-      scene
-    );
-    camera.position = new Vector3(0, 500, 0);
-    camera.target = Vector3.Zero();
-
-    const light = new HemisphericLight('light', new Vector3(0, 1, 0), scene);
-    light.intensity = 1.0;
-
-    // Ring placeholder
-    const ring = MeshBuilder.CreateDisc('ring', { radius: 500, tessellation: 64 }, scene);
-    ring.rotation.x = Math.PI / 2;
-    const ringMaterial = new StandardMaterial('ring-mat', scene);
-    ringMaterial.diffuseColor = new Color3(0.98, 0.97, 0.94);
-    ring.material = ringMaterial;
-
-    // Ring outline (thin torus)
-    const ringEdge = MeshBuilder.CreateTorus('ring-edge', { diameter: 1000, thickness: 3, tessellation: 64 }, scene);
-    ringEdge.rotation.x = Math.PI / 2;
-    const edgeMaterial = new StandardMaterial('edge-mat', scene);
-    edgeMaterial.diffuseColor = new Color3(0.3, 0.3, 0.3);
-    edgeMaterial.emissiveColor = new Color3(0.1, 0.1, 0.1);
-    ringEdge.material = edgeMaterial;
-
-    // Fighter placeholders
-    const blueBody = MeshBuilder.CreateDisc('blue-body', { radius: 32, tessellation: 32 }, scene);
-    blueBody.rotation.x = Math.PI / 2;
-    blueBody.position = new Vector3(-120, 0.1, 0);
-    const blueMat = new StandardMaterial('blue-mat', scene);
-    blueMat.diffuseColor = new Color3(0.39, 0.4, 0.95);
-    blueBody.material = blueMat;
-
-    const redBody = MeshBuilder.CreateDisc('red-body', { radius: 32, tessellation: 32 }, scene);
-    redBody.rotation.x = Math.PI / 2;
-    redBody.position = new Vector3(120, 0.1, 0);
-    const redMat = new StandardMaterial('red-mat', scene);
-    redMat.diffuseColor = new Color3(0.96, 0.25, 0.37);
-    redBody.material = redMat;
-
-    engine.runRenderLoop(() => {
-      scene.render();
-    });
-
-    window.addEventListener('resize', () => {
-      engine?.resize();
+  function emitUpdate() {
+    if (!_mounted) return;
+    const [blue, red] = fightState.fighters;
+    onUpdate({
+      paused: _paused,
+      tick: fightState.tick,
+      blueWins: _blueWins,
+      redWins: _redWins,
+      lastOutcome: _lastOutcome,
+      blue: { ...blue.health },
+      red: { ...red.health }
     });
   }
 </script>
 
-<Card class="glass-surface relative overflow-hidden rounded-[2rem]">
-  <div class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between bg-gradient-to-b from-card/90 to-transparent px-6 py-5">
-    <div>
-      <p class="text-xs uppercase tracking-[0.3em] text-muted-foreground">Babylon.js 2D</p>
-      <h2 class="font-serif text-2xl font-semibold">Arena Renderer</h2>
-    </div>
-  </div>
-
-  <canvas bind:this={canvasElement} class="h-full min-h-[560px] w-full rounded-[2rem]"></canvas>
-</Card>
+<canvas bind:this={canvasEl} class="h-full w-full block"></canvas>

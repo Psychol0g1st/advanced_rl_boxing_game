@@ -1,58 +1,93 @@
-import type { Action, StepResult, Observation } from '../types.js';
+import readline from 'node:readline';
+import { FightEnv } from '../arena/FightEnv.js';
+import { ACTION_NAMES, Action } from '../types.js';
 
-// TODO: Replace with real FightEnv once simulation core is implemented.
-// This stub exposes the same API shape so the RL bridge can be built early.
+type ProtocolRequest = {
+  cmd?: 'reset' | 'step' | 'state' | 'observation' | 'close';
+  seed?: number;
+  actions?: [number, number];
+  fighter?: 0 | 1;
+  autoReset?: boolean;
+};
 
-class StubFightEnv {
-  tick = 0;
-  maxTicks = 3600; // 60 seconds at 60 FPS
+const env = new FightEnv(1);
 
-  reset(_seed?: number): [Observation, Observation] {
-    this.tick = 0;
-    return [this.#randomObs(), this.#randomObs()];
-  }
+function actionSpace() {
+  return {
+    type: 'discrete',
+    n: 13,
+    actions: ACTION_NAMES
+  };
+}
 
-  step(_actions: [Action, Action]): StepResult {
-    this.tick += 1;
-    const done = this.tick >= this.maxTicks;
-
-    return {
-      observations: [this.#randomObs(), this.#randomObs()],
-      rewards: [0, 0],
-      done,
-      info: {
-        tick: this.tick,
-        winner: done ? 0 : undefined,
-        reason: done ? 'timeout' : undefined
-      }
-    };
-  }
-
-  #randomObs(): Observation {
-    // Placeholder: real observation will be ~30–35 dimensional.
-    return new Array(35).fill(0).map(() => Math.random());
+function handleRequest(request: ProtocolRequest) {
+  switch (request.cmd) {
+    case 'reset': {
+      const observations = env.reset(request.seed ?? 1);
+      return { ok: true, observations, state: env.getState(), actionSpace: actionSpace() };
+    }
+    case 'step': {
+      if (env.getState().done && request.autoReset) env.reset(request.seed ?? 1);
+      const actions: [number, number] = Array.isArray(request.actions) && request.actions.length === 2
+        ? request.actions
+        : [Action.Idle, Action.Idle];
+      const result = env.step(actions);
+      return { ok: true, ...result, state: env.getState() };
+    }
+    case 'state':
+      return { ok: true, state: env.getState(), observations: [env.getObservation(0), env.getObservation(1)] };
+    case 'observation': {
+      const fighter = request.fighter === 1 ? 1 : 0;
+      return { ok: true, observation: env.getObservation(fighter) };
+    }
+    case 'close':
+      return { ok: true, closing: true };
+    default:
+      return { ok: false, error: 'Unknown cmd. Use reset, step, state, observation, or close.' };
   }
 }
 
-const env = new StubFightEnv();
+async function stdioServer() {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+  console.log(JSON.stringify({ ok: true, service: 'rl-boxing-arena', protocol: 'jsonl', protocolVersion: 1, actionSpace: actionSpace() }));
 
-// Headless smoke test: run a 10-tick episode.
+  for await (const line of rl) {
+    if (!line.trim()) continue;
+    try {
+      const request = JSON.parse(line) as ProtocolRequest;
+      const response = handleRequest(request);
+      console.log(JSON.stringify(response));
+      if ('closing' in response) break;
+    } catch (error) {
+      console.log(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }));
+    }
+  }
+}
+
 function smokeTest() {
-  console.log('[RL Simulator] Headless stub started');
+  console.log('[RL Simulator] Headless FightEnv smoke test started');
   const obs = env.reset(42);
-  console.log(`[RL Simulator] Reset complete. Obs length: ${obs[0].length}`);
+  console.log(`[RL Simulator] Reset complete. Obs lengths: ${obs[0].length}, ${obs[1].length}`);
 
-  for (let i = 0; i < 10; i++) {
-    const result = env.step([Action.Idle, Action.Idle]);
-    console.log(`[RL Simulator] Tick ${result.info.tick} done=${result.done}`);
+  for (let i = 0; i < 120; i++) {
+    const result = env.step([Action.MoveForward, Action.MoveForward]);
+    if (i % 20 === 0 || result.done) {
+      console.log(
+        `[RL Simulator] Tick ${result.info.tick} rewards=${result.rewards.map((v) => v.toFixed(3)).join(',')} done=${result.done}`
+      );
+    }
     if (result.done) break;
   }
 
+  console.log('[RL Simulator] JSONL protocol example:');
+  console.log('  pnpm rl:headless -- --stdio');
+  console.log('  {"cmd":"reset","seed":42}');
+  console.log('  {"cmd":"step","actions":[1,7]}');
   console.log('[RL Simulator] Smoke test complete');
 }
 
-smokeTest();
-
-// Future: expose via WebSocket or gRPC here.
-// import { WebSocketServer } from 'ws';
-// const wss = new WebSocketServer({ port: 8787 });
+if (process.argv.includes('--stdio')) {
+  await stdioServer();
+} else {
+  smokeTest();
+}

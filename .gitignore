@@ -1,3 +1,4 @@
+.pi/sessions
 node_modules
 .svelte-kit
 dist
@@ -7,6 +8,8 @@ build
 *.db-shm
 *.db-wal
 simulation/node_modules
+simulation/test-results
+simulation/screenshots
 simulation/.svelte-kit
 simulation/build
 simulation/dist

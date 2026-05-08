@@ -44,6 +44,13 @@ pnpm dev
 
 Opens the SvelteKit app with the 2D arena canvas.
 
+Keyboard controls:
+
+- Blue: `W/S` move, `A/D` turn, `Z/C` strafe, `Q/E` punch.
+- Red: arrow keys move/turn, `,/.` strafe, `N/M` punch.
+
+The UI can also switch Red to a scripted policy for quick human-vs-bot testing.
+
 ### Headless RL Simulator
 
 ```bash
@@ -51,14 +58,25 @@ cd simulation
 pnpm rl:headless
 ```
 
-Runs the headless TypeScript simulation core (no rendering) and exposes an API for the RL agent.
+Runs a deterministic headless smoke test using the pure TypeScript `FightEnv`.
 
-### Smoke Test
+For RL agents, use the JSONL stdio protocol:
 
 ```bash
 cd simulation
-pnpm ws:smoke
+pnpm --silent rl:headless -- --stdio
+# then send lines like:
+# {"cmd":"reset","seed":42}
+# {"cmd":"step","actions":[1,7]}
 ```
+
+For strict clients, launching `./node_modules/.bin/tsx src/lib/server/rl_simulator.ts --stdio` avoids package-manager log lines entirely.
+
+The SvelteKit server also exposes REST endpoints:
+
+- `POST /api/rl/reset` with `{ "sessionId": "trainer-1", "seed": 42 }`
+- `POST /api/rl/step` with `{ "sessionId": "trainer-1", "actions": [1, 7], "autoReset": true }`
+- `GET /api/rl/state?sessionId=trainer-1`
 
 ## Repository Structure
 
