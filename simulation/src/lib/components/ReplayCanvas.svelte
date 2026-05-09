@@ -28,10 +28,18 @@
 
   const totalFrames = $derived(recording.length);
 
-  export function togglePlay() { playing = !playing; }
+  let lastFrameTime = 0;
+  let rafId = 0;
+
+  export function togglePlay() {
+    playing = !playing;
+    if (playing) lastFrameTime = 0;
+  }
   export function stepForward() { seekTo(Math.min(currentIndex + 1, totalFrames - 1)); }
   export function stepBackward() { seekTo(Math.max(currentIndex - 1, 0)); }
   export function seekTo(index: number) {
+    playing = false;
+    lastFrameTime = 0;
     currentIndex = Math.max(0, Math.min(index, totalFrames - 1));
     renderCurrentFrame();
     emitTick();
@@ -47,8 +55,6 @@
     });
     resizeObserver.observe(canvasEl);
 
-    let lastFrameTime = 0;
-    let rafId = 0;
     const RECORDING_FRAME_MS = 1000 / 60; // each recording frame = 1/60s
 
     function tick(now: number) {
@@ -62,7 +68,6 @@
       const interval = RECORDING_FRAME_MS / speed;
 
       if (elapsed >= interval) {
-        // Advance exactly how many frames fit
         const framesToAdvance = Math.min(
           Math.floor(elapsed / interval),
           totalFrames - 1 - currentIndex
@@ -76,7 +81,6 @@
         }
       }
 
-      // Always render the latest frame (canvas updates every rAF)
       renderCurrentFrame();
       emitTick();
     }
@@ -86,6 +90,8 @@
     renderCurrentFrame();
 
     return () => {
+      _mounted = false;
+      cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       if (renderState) disposeRenderer(renderState);
     };

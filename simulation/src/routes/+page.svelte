@@ -17,7 +17,7 @@
   let blueStamina = $state(100);
   let redStamina = $state(100);
   let speed = $state(1);
-  let redMode = $state<'human' | 'scripted'>('human');
+  let redMode = $state<'human' | 'scripted' | 'trained'>('human');
 
   function handleUpdate(info: GameUpdate) {
     paused = info.paused;
@@ -51,7 +51,7 @@
     canvas?.setSpeed(s);
   }
 
-  function setRedMode(m: 'human' | 'scripted') {
+  function setRedMode(m: 'human' | 'scripted' | 'trained') {
     redMode = m;
     canvas?.setRedMode(m);
   }

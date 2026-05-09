@@ -40,10 +40,14 @@ from training.config import PPOConfig, STYLE_PPO_OVERRIDES
 CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
 LOG_DIR = Path(__file__).resolve().parents[1] / "logs"
 RECORDING_DIR = Path(__file__).resolve().parents[1] / "recordings"
+METRICS_DIR = Path(__file__).resolve().parents[1] / "metrics"
+CHARTS_DIR = Path(__file__).resolve().parents[1] / "charts"
 
 CHECKPOINT_DIR.mkdir(exist_ok=True)
 LOG_DIR.mkdir(exist_ok=True)
 RECORDING_DIR.mkdir(exist_ok=True)
+METRICS_DIR.mkdir(exist_ok=True)
+CHARTS_DIR.mkdir(exist_ok=True)
 
 
 def make_env(fighter_index: int = 0, opponent: str = "scripted", record: bool = False):
@@ -57,6 +61,34 @@ def make_env(fighter_index: int = 0, opponent: str = "scripted", record: bool = 
         )
         return env
     return _init
+
+
+def _post_stage_hook(checkpoint_stem: str, opponent: str, n_episodes: int = 50):
+    """Run evaluation and generate charts after a training stage completes.
+
+    Uses quick 50-episode eval to keep things fast; detailed 100-episode
+    evaluation can be run separately with evaluate.py.
+    """
+    try:
+        from evaluation.metrics import evaluate_checkpoint
+        evaluate_checkpoint(
+            checkpoint_path=CHECKPOINT_DIR / f"{checkpoint_stem}.zip",
+            opponent=opponent,
+            n_episodes=n_episodes,
+            verbose=True,
+        )
+
+        from evaluation.charts import (
+            generate_all_for_checkpoint,
+            generate_comparison_charts,
+        )
+        generate_all_for_checkpoint(checkpoint_stem)
+        generate_comparison_charts()
+
+    except ImportError as e:
+        print(f"  (evaluation/charts skipped: {e})")
+    except Exception as e:
+        print(f"  (post-stage hook failed: {e})")
 
 
 def train_movement_stage(timesteps: int = 500_000) -> PPO:
@@ -82,6 +114,8 @@ def train_movement_stage(timesteps: int = 500_000) -> PPO:
     model.save(str(save_path))
     print(f"  Saved: {save_path}")
 
+    _post_stage_hook("movement_v1", opponent="scripted")
+
     env.close()
     return model
 
@@ -92,7 +126,7 @@ def train_dummy_stage(timesteps: int = 500_000, prev_model: PPO | None = None) -
     print("STAGE 2: Dummy Training (static opponent)")
     print("=" * 60)
 
-    env = DummyVecEnv([make_env(fighter_index=0, opponent="random")])
+    env = DummyVecEnv([make_env(fighter_index=0, opponent="idle")])
     env = VecMonitor(env)
 
     config = PPOConfig(
@@ -108,6 +142,8 @@ def train_dummy_stage(timesteps: int = 500_000, prev_model: PPO | None = None) -
     save_path = CHECKPOINT_DIR / "dummy_v1"
     model.save(str(save_path))
     print(f"  Saved: {save_path}")
+
+    _post_stage_hook("dummy_v1", opponent="idle")
 
     env.close()
     return model
@@ -136,6 +172,8 @@ def train_scripted_stage(timesteps: int = 1_000_000, prev_model: PPO | None = No
     save_path = CHECKPOINT_DIR / "basic_v1"
     model.save(str(save_path))
     print(f"  Saved: {save_path}")
+
+    _post_stage_hook("basic_v1", opponent="scripted")
 
     env.close()
     return model

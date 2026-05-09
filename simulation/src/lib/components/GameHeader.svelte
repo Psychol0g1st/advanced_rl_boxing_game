@@ -27,7 +27,7 @@
     redWins: number;
     lastOutcome: string;
     speed: number;
-    redMode: 'human' | 'scripted';
+    redMode: 'human' | 'scripted' | 'trained';
     blueHp: string;
     redHp: string;
     blueStamina: number;
@@ -36,7 +36,7 @@
     onStep: () => void;
     onReset: () => void;
     onSpeedChange: (s: number) => void;
-    onRedModeChange: (m: 'human' | 'scripted') => void;
+    onRedModeChange: (m: 'human' | 'scripted' | 'trained') => void;
   } = $props();
 
   let showSettings = $state(false);

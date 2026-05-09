@@ -271,6 +271,8 @@ class BoxingEnv(gym.Env):
             return self._scripted_opponent_action()
         elif self.opponent_policy == "random":
             return int(np.random.randint(0, 13))
+        elif self.opponent_policy == "idle":
+            return 0  # Idle — static dummy, no movement
         else:
             # Placeholder for model-based opponent
             return 0  # Idle

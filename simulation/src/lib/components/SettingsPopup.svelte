@@ -1,6 +1,9 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import { Card, CardContent } from '$lib/components/ui/card';
+  import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+  import Bot from '@lucide/svelte/icons/bot';
+  import Brain from '@lucide/svelte/icons/brain';
 
   let {
     speed,
@@ -10,14 +13,14 @@
     onClose
   }: {
     speed: number;
-    redMode: 'human' | 'scripted';
+    redMode: 'human' | 'scripted' | 'trained';
     onSpeedChange: (s: number) => void;
-    onRedModeChange: (m: 'human' | 'scripted') => void;
+    onRedModeChange: (m: 'human' | 'scripted' | 'trained') => void;
     onClose: () => void;
   } = $props();
 </script>
 
-<Card class="absolute right-0 top-full mt-1 z-40 w-72 shadow-xl">
+<Card class="absolute right-0 top-full mt-1 z-40 w-64 shadow-xl">
   <CardContent class="p-4 space-y-4">
     <div class="flex items-center justify-between">
       <h3 class="font-semibold text-sm">Settings</h3>
@@ -48,18 +51,29 @@
         <Button
           size="sm"
           variant={redMode === 'human' ? 'default' : 'outline'}
-          class="flex-1"
+          class="flex-1 h-9"
+          title="2P Keyboard — play with two players on one keyboard"
           onclick={() => onRedModeChange('human')}
         >
-          2P Keyboard
+          <Gamepad2 class="size-4" />
         </Button>
         <Button
           size="sm"
           variant={redMode === 'scripted' ? 'default' : 'outline'}
-          class="flex-1"
+          class="flex-1 h-9"
+          title="Scripted AI — simple heuristic opponent"
           onclick={() => onRedModeChange('scripted')}
         >
-          Scripted
+          <Bot class="size-4" />
+        </Button>
+        <Button
+          size="sm"
+          variant={redMode === 'trained' ? 'default' : 'outline'}
+          class="flex-1 h-9"
+          title="Trained AI — PPO neural network (movement_v1)"
+          onclick={() => onRedModeChange('trained')}
+        >
+          <Brain class="size-4" />
         </Button>
       </div>
     </div>

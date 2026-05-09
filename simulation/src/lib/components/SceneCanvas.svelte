@@ -4,10 +4,11 @@
   import { CONFIG } from '$lib/arena/Config';
   import { initRenderer, renderFrame, resizeRenderer, disposeRenderer } from '$lib/rendering/renderer';
   import { InputHandler } from '$lib/rendering/input';
-  import type { GameUpdate, FightState, Action } from '$lib/types';
+  import type { GameUpdate, FightState } from '$lib/types';
+  import { Action } from '$lib/types';
   import type { RenderState } from '$lib/rendering/types';
 
-  type RedControlMode = 'human' | 'scripted';
+  type RedControlMode = 'human' | 'scripted' | 'trained';
   type SpeedMultiplier = 1 | 2 | 4;
 
   let { onUpdate }: { onUpdate: (info: GameUpdate) => void } = $props();
@@ -27,6 +28,11 @@
   let _lastScoredTick = -1;
   let _roundEndTimer = 0;
   let _mounted = false;
+
+  // ── Trained AI state ─────────────────────────────────
+  let _aiAction: number = Action.Idle;
+  let _aiPending = false;
+  let _aiError = false;
 
   export function togglePause() { _paused = !_paused; emitUpdate(); }
   export function stepOnce() { doStep(); }
@@ -50,6 +56,9 @@
     let previousTime = performance.now();
     const ROUND_END_DELAY = 2.5;
 
+    // Pre-fetch first AI action if in trained mode
+    if (_redMode === 'trained') prefetchAiAction();
+
     renderState.engine.runRenderLoop(() => {
       const now = performance.now();
       const rawDt = Math.min(0.08, (now - previousTime) / 1000);
@@ -66,7 +75,14 @@
 
         while (accumulator >= CONFIG.dt) {
           const blueAction = inputHandler!.actionFromKeys('blue');
-          const redAction = _redMode === 'scripted' ? env.scriptedAction(1) : inputHandler!.actionFromKeys('red');
+          let redAction: number;
+          if (_redMode === 'scripted') {
+            redAction = env.scriptedAction(1);
+          } else if (_redMode === 'trained') {
+            redAction = _aiAction;
+          } else {
+            redAction = inputHandler!.actionFromKeys('red');
+          }
           const result = env.step([blueAction, redAction]);
           fightState = env.getState();
           if (result.done) {
@@ -74,6 +90,11 @@
             _roundEndTimer = ROUND_END_DELAY;
           }
           accumulator -= CONFIG.dt;
+
+          // Pre-fetch next AI action asynchronously
+          if (_redMode === 'trained' && !fightState.done) {
+            prefetchAiAction();
+          }
           if (fightState.done) break;
         }
         emitUpdate();
@@ -99,16 +120,25 @@
     _lastScoredTick = -1;
     _lastOutcome = 'Fight reset';
     _roundEndTimer = 0;
+    if (_redMode === 'trained') prefetchAiAction();
     emitUpdate();
   }
 
   function doStep() {
     if (fightState.done) return;
     const ba = inputHandler!.actionFromKeys('blue');
-    const ra = _redMode === 'scripted' ? env.scriptedAction(1) : inputHandler!.actionFromKeys('red');
+    let ra: number;
+    if (_redMode === 'scripted') {
+      ra = env.scriptedAction(1);
+    } else if (_redMode === 'trained') {
+      ra = _aiAction;
+    } else {
+      ra = inputHandler!.actionFromKeys('red');
+    }
     const result = env.step([ba, ra]);
     fightState = env.getState();
     if (result.done) handleOutcome();
+    if (_redMode === 'trained' && !fightState.done) prefetchAiAction();
     emitUpdate();
   }
 
@@ -132,6 +162,33 @@
       blue: { ...blue.health },
       red: { ...red.health }
     });
+  }
+
+  // ── Async AI action fetching ───────────────────────────
+  async function prefetchAiAction() {
+    if (_aiPending) return;
+    _aiPending = true;
+    try {
+      const obs = env.getObservation(1); // opponent's (red's) perspective
+      const res = await fetch('/api/rl/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ observation: obs }),
+        signal: AbortSignal.timeout(1000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        _aiAction = data.action;
+        _aiError = false;
+      } else {
+        _aiError = true;
+      }
+    } catch {
+      _aiError = true;
+      _aiAction = Action.Idle;
+    } finally {
+      _aiPending = false;
+    }
   }
 </script>
 
