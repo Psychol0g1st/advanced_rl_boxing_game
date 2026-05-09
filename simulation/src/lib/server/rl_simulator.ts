@@ -1,16 +1,51 @@
 import readline from 'node:readline';
 import { FightEnv } from '../arena/FightEnv.js';
-import { ACTION_NAMES, Action } from '../types.js';
+import { ACTION_NAMES, Action, type FighterHealth, type FightState } from '../types.js';
 
 type ProtocolRequest = {
-  cmd?: 'reset' | 'step' | 'state' | 'observation' | 'close';
+  cmd?: 'reset' | 'step' | 'state' | 'observation' | 'close' | 'get_recording';
   seed?: number;
   actions?: [number, number];
   fighter?: 0 | 1;
   autoReset?: boolean;
+  record?: boolean;
 };
 
 const env = new FightEnv(1);
+
+// ── Recording state ──────────────────────────────────
+let recording: FightState[] = [];
+let isRecording = false;
+
+// ── Per-step damage tracking ─────────────────────────
+let prevHealth: [FighterHealth, FighterHealth] | null = null;
+
+function capturePrevHealth() {
+  const state = env.getState();
+  prevHealth = [
+    { ...state.fighters[0].health },
+    { ...state.fighters[1].health }
+  ];
+}
+
+function computeStepInfo(): Record<string, unknown> {
+  const state = env.getState();
+  const info: Record<string, unknown> = {};
+
+  if (prevHealth) {
+    const cur = state.fighters;
+    info.damage_dealt_0 = Math.max(0, (prevHealth[0].headCurrent - cur[0].health.headCurrent)
+      + (prevHealth[0].bodyCurrent - cur[0].health.bodyCurrent));
+    info.damage_dealt_1 = Math.max(0, (prevHealth[1].headCurrent - cur[1].health.headCurrent)
+      + (prevHealth[1].bodyCurrent - cur[1].health.bodyCurrent));
+    info.head_damage_dealt_0 = Math.max(0, prevHealth[0].headCurrent - cur[0].health.headCurrent);
+    info.head_damage_dealt_1 = Math.max(0, prevHealth[1].headCurrent - cur[1].health.headCurrent);
+    info.body_damage_dealt_0 = Math.max(0, prevHealth[0].bodyCurrent - cur[0].health.bodyCurrent);
+    info.body_damage_dealt_1 = Math.max(0, prevHealth[1].bodyCurrent - cur[1].health.bodyCurrent);
+  }
+
+  return info;
+}
 
 function actionSpace() {
   return {
@@ -24,15 +59,27 @@ function handleRequest(request: ProtocolRequest) {
   switch (request.cmd) {
     case 'reset': {
       const observations = env.reset(request.seed ?? 1);
+      if (request.record) {
+        recording = [env.getState()];
+        isRecording = true;
+      }
+      capturePrevHealth();
       return { ok: true, observations, state: env.getState(), actionSpace: actionSpace() };
     }
     case 'step': {
-      if (env.getState().done && request.autoReset) env.reset(request.seed ?? 1);
+      if (env.getState().done && request.autoReset) {
+        env.reset(request.seed ?? 1);
+        if (isRecording) recording = [env.getState()];
+        capturePrevHealth();
+      }
       const actions: [number, number] = Array.isArray(request.actions) && request.actions.length === 2
         ? request.actions
         : [Action.Idle, Action.Idle];
       const result = env.step(actions);
-      return { ok: true, ...result, state: env.getState() };
+      if (isRecording) recording.push(env.getState());
+      const stepInfo = computeStepInfo();
+      capturePrevHealth();
+      return { ok: true, ...result, state: env.getState(), stepInfo };
     }
     case 'state':
       return { ok: true, state: env.getState(), observations: [env.getObservation(0), env.getObservation(1)] };
@@ -40,10 +87,12 @@ function handleRequest(request: ProtocolRequest) {
       const fighter = request.fighter === 1 ? 1 : 0;
       return { ok: true, observation: env.getObservation(fighter) };
     }
+    case 'get_recording':
+      return { ok: true, recording, tickCount: recording.length };
     case 'close':
       return { ok: true, closing: true };
     default:
-      return { ok: false, error: 'Unknown cmd. Use reset, step, state, observation, or close.' };
+      return { ok: false, error: 'Unknown cmd. Use reset, step, state, observation, get_recording, or close.' };
   }
 }
 

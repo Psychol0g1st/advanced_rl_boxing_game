@@ -2,6 +2,7 @@
   import SceneCanvas from '$lib/components/SceneCanvas.svelte';
   import GameHeader from '$lib/components/GameHeader.svelte';
   import type { GameUpdate } from '$lib/types';
+  import Clapperboard from '@lucide/svelte/icons/clapperboard';
 
   let canvas: any = $state(null);
 
@@ -89,5 +90,14 @@
       bind:this={canvas}
       onUpdate={handleUpdate}
     />
+
+    <!-- Replay viewer link -->
+    <a
+      href="/replay"
+      class="absolute top-3 right-3 flex items-center gap-1.5 px-3 py-1.5 glass-surface text-xs text-muted-foreground hover:text-foreground rounded-lg border border-border/50 hover:border-border transition-colors z-10"
+    >
+      <Clapperboard class="size-3.5" />
+      <span class="hidden sm:inline">Replays</span>
+    </a>
   </main>
 </div>

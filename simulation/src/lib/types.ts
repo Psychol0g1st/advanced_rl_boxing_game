@@ -113,6 +113,9 @@ export type StepResult = {
     winner?: 0 | 1;
     reason?: 'ring_out' | 'head_ko' | 'body_ko' | 'timeout';
     tick: number;
+    damage_dealt: [number, number];
+    head_hits: [number, number];
+    body_hits: [number, number];
   };
 };
 

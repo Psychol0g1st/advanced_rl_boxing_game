@@ -42,7 +42,8 @@ export class FightEnv {
 
   step(actions: [Action | number, Action | number]): StepResult {
     if (this.#state.done) {
-      return this.#result([0, 0]);
+      const emptyInternals: StepInternals = { damage: [0, 0], headHits: [0, 0], bodyHits: [0, 0] };
+      return this.#result([0, 0], emptyInternals);
     }
 
     const internals: StepInternals = {
@@ -73,7 +74,7 @@ export class FightEnv {
       this.#state.reason = 'timeout';
     }
 
-    return this.#result(this.#rewards(internals));
+    return this.#result(this.#rewards(internals), internals);
   }
 
   getState(): FightState {
@@ -445,7 +446,7 @@ export class FightEnv {
     return fighter.health.headCurrent + fighter.health.bodyCurrent + fighter.health.stamina * 0.25 - V.len(fighter.position) * 0.01;
   }
 
-  #result(rewards: [number, number]): StepResult {
+  #result(rewards: [number, number], internals: StepInternals): StepResult {
     return {
       observations: [this.getObservation(0), this.getObservation(1)],
       rewards,
@@ -453,7 +454,10 @@ export class FightEnv {
       info: {
         tick: this.#state.tick,
         winner: this.#state.winner,
-        reason: this.#state.reason
+        reason: this.#state.reason,
+        damage_dealt: internals.damage,
+        head_hits: internals.headHits,
+        body_hits: internals.bodyHits
       }
     };
   }

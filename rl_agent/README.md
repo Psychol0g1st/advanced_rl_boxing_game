@@ -1,45 +1,80 @@
 # RL Agent Module
 
-This module is a placeholder for the Python-based reinforcement learning training pipeline.
+Python-based reinforcement learning training pipeline for the 2D boxing arena.
 
-## Purpose
+## Status: Phase 0 Complete ✅ → Phase 1 In Progress 🔄
 
-- Train policies (e.g., PPO, A2C) on the 2D boxing arena environment.
-- Evaluate trained agents against scripted, random, and past-policy opponents.
-- Run tournament-style evaluation to track win rate, KO rate, and ring-out rate.
+### What's Working
 
-## Planned Stack
+| Component | Status |
+|-----------|--------|
+| `BoxingEnv` (Gymnasium wrapper) | ✅ Smoke-tested |
+| JSONL protocol bridge (TS↔Python) | ✅ Stable |
+| Recording & chart generation | ✅ For presentations |
+| Phase 1 — Movement training | ✅ Trained & demoed |
+| Phase 1 — Dummy training | 🔄 Ready to run |
+| Phase 1 — Scripted opponent | 🔄 Ready to run |
+| Phase 2 — Style training | 📋 Planned |
+| Phase 3 — Self-play league | 📋 Planned |
 
-- **Python 3.11+**
-- **Stable-Baselines3** or **RLlib** for PPO / self-play training
-- **Gymnasium** wrapper around the TypeScript `FightEnv` API
-- **Bridge options:** WebSocket, gRPC, or file-based batch replay
+## Quick Start
 
-## Current Status
+```bash
+cd rl_agent
 
-The TypeScript simulation core in `simulation/` is being built first.
-Once the `FightEnv` API is stable, this module will receive:
+# Install dependencies
+uv sync
 
-1. A `gymnasium` environment wrapper.
-2. A WebSocket client that connects to the headless simulator.
-3. Curriculum training scripts (movement → punching dummy → scripted opponent → self-play).
-4. Tournament evaluation and logging.
+# Run smoke test
+uv run python -m envs.boxing_env
 
-## Folder Structure (Future)
+# Phase 1: Basic training
+uv run python scripts/train_basic.py --stage all
+
+# View training progress
+tensorboard --logdir logs/
+
+# Record demo episodes for presentation
+uv run python scripts/train_basic.py --stage movement --record-demos
+```
+
+## Project Structure
 
 ```text
 rl_agent/
-├── README.md
-├── requirements.txt
+├── pyproject.toml              # Dependencies
 ├── src/
 │   ├── envs/
-│   │   └── boxing_env.py         # Gymnasium wrapper
-│   ├── policies/
-│   │   └── ppo_selfplay.py
-│   ├── evaluation/
-│   │   └── tournament.py
-│   └── training/
-│       ├── curriculum.py
-│       └── config.yaml
-└── models/                       # Saved policy checkpoints
+│   │   └── boxing_env.py       # Gymnasium wrapper around TS FightEnv
+│   ├── rewards/
+│   │   └── base.py             # Reward functions & style weight presets
+│   ├── training/
+│   │   └── config.py           # PPO & curriculum hyperparameters
+│   ├── evaluation/             # (Phase 4)
+│   └── utils/
+│       └── recorder.py         # Recording & chart generation
+├── scripts/
+│   └── train_basic.py          # Phase 1 curriculum training
+├── checkpoints/                # Saved model weights
+├── logs/                       # TensorBoard logs
+└── recordings/                 # Fight recordings & charts
+```
+
+## Recordings for Presentations
+
+Recordings are saved as:
+- `recordings/*.json` — Full per-frame FightState history
+- `recordings/*.png` — Matplotlib charts showing distance, health, ring position
+
+## Architecture
+
+```text
+Python (Gymnasium)          TypeScript (Node.js)
+┌─────────────────┐         ┌──────────────────────┐
+│  BoxingEnv      │──JSONL──▶  rl_simulator.ts      │
+│  (subprocess)   │◀─protocol─│  ┌────────────────┐ │
+│                 │         │  │  FightEnv        │ │
+│  PPO / SB3      │         │  │  (2D physics)   │ │
+│  training loop  │         │  └────────────────┘ │
+└─────────────────┘         └──────────────────────┘
 ```

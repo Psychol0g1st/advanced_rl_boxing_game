@@ -1,0 +1,392 @@
+"""
+BoxingEnv — Gymnasium environment wrapping the TypeScript FightEnv simulator.
+
+The TypeScript `FightEnv` runs as a subprocess communicating via JSONL (one JSON
+object per line on stdin/stdout). This wrapper spawns the process and translates
+the protocol into standard Gymnasium `reset()` / `step()` calls.
+
+Usage:
+    env = BoxingEnv(fighter_index=0, opponent_policy="scripted")
+    obs, info = env.reset()
+    obs, reward, terminated, truncated, info = env.step(action)
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import gymnasium as gym
+
+
+# ── Path to the TypeScript simulator entry point ──────────────────────
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+_SIM_DIR = _PROJECT_ROOT.parent / "simulation"
+_SIM_SCRIPT = _SIM_DIR / "src" / "lib" / "server" / "rl_simulator.ts"
+
+
+def _find_sim_command() -> tuple[list[str], str]:
+    """Resolve how to invoke the TypeScript simulator.
+
+    Uses `pnpm rl:headless` from the simulation directory.
+
+    Returns:
+        (command_list, cwd) — command to execute and working directory.
+    """
+    if _SIM_DIR.exists():
+        return ["pnpm", "rl:headless", "--", "--stdio"], str(_SIM_DIR)
+    raise RuntimeError(
+        f"Simulation directory not found at {_SIM_DIR}. "
+        "Ensure the simulation package exists."
+    )
+
+
+class BoxingEnv(gym.Env):
+    """Gymnasium environment for the 2D boxing arena.
+
+    Each instance controls ONE fighter (index 0 = blue, index 1 = red).
+    The opponent is controlled by a policy specified at construction time.
+
+    Observation space: Box(35,) — normalized ego-centric features in [-1, 1]
+    Action space: Discrete(13) — see Action enum in types.ts
+    """
+
+    # ── Class-level process pool for sharing subprocesses ────────────
+    _shared_process: subprocess.Popen | None = None
+    _shared_counter: int = 0
+    _shared_lock: Any = None  # threading.Lock, set on first use
+
+    def __init__(
+        self,
+        fighter_index: int = 0,
+        opponent_policy: str = "scripted",
+        seed: int | None = None,
+        record: bool = False,
+        shared_process: bool = True,
+    ):
+        """
+        Args:
+            fighter_index: 0 (blue) or 1 (red) — which fighter this env controls.
+            opponent_policy: "scripted", "random", or path to a saved model.
+            seed: RNG seed for reproducible episodes.
+            record: If True, record the full fight state history (for snapshots).
+            shared_process: If True, share one TS process across env instances.
+        """
+        super().__init__()
+
+        self.fighter_index = fighter_index
+        self.opponent_fighter_index = 1 - fighter_index
+        self.opponent_policy = opponent_policy
+        self.record = record
+        self.shared_process = shared_process
+        self._seed = seed or int(time.time() * 1000) % (2**31)
+
+        # Gym spaces
+        self.action_space = gym.spaces.Discrete(13)
+        self.observation_space = gym.spaces.Box(
+            low=-1.0, high=1.0, shape=(35,), dtype=np.float32
+        )
+
+        # Internal
+        self._process: subprocess.Popen | None = None
+        self._recording: list[dict] = []
+        self._tick: int = 0
+
+    # ── Process management ──────────────────────────────────────────
+
+    @classmethod
+    def _get_shared_process(cls) -> subprocess.Popen:
+        """Get or create a shared simulator process."""
+        if cls._shared_lock is None:
+            import threading
+            cls._shared_lock = threading.Lock()
+
+        with cls._shared_lock:
+            if cls._shared_process is None or cls._shared_process.poll() is not None:
+                cmd, cwd = _find_sim_command()
+                cls._shared_process = subprocess.Popen(
+                    cmd,
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                    cwd=cwd,
+                )
+                # Read hello message (skip pnpm noise, find the first JSON line)
+                for _ in range(20):  # Try up to 20 lines
+                    line = cls._shared_process.stdout.readline()
+                    if not line:
+                        raise RuntimeError("Simulator process closed before hello")
+                    line = line.strip()
+                    if line and line.startswith("{"):
+                        _ = json.loads(line)
+                        break
+                else:
+                    raise RuntimeError("Could not find hello JSON from simulator")
+
+            cls._shared_counter += 1
+            return cls._shared_process
+
+    @classmethod
+    def _release_shared_process(cls):
+        """Decrement shared counter; kill process when no more users."""
+        if cls._shared_lock is None:
+            return
+        with cls._shared_lock:
+            cls._shared_counter -= 1
+            if cls._shared_counter <= 0 and cls._shared_process is not None:
+                try:
+                    cls._shared_process.stdin.write(json.dumps({"cmd": "close"}) + "\n")
+                    cls._shared_process.stdin.flush()
+                    cls._shared_process.wait(timeout=3)
+                except Exception:
+                    cls._shared_process.kill()
+                cls._shared_process = None
+                cls._shared_counter = 0
+
+    def _ensure_process(self) -> subprocess.Popen:
+        """Get the process for this environment instance."""
+        if self.shared_process:
+            return self._get_shared_process()
+        if self._process is None or self._process.poll() is not None:
+            cmd, cwd = _find_sim_command()
+            self._process = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+                cwd=cwd,
+            )
+            # Read hello message (skip pnpm noise, find the first JSON line)
+            for _ in range(20):
+                line = self._process.stdout.readline()
+                if not line:
+                    raise RuntimeError("Simulator process closed before hello")
+                line = line.strip()
+                if line and line.startswith("{"):
+                    _ = json.loads(line)
+                    break
+            else:
+                raise RuntimeError("Could not find hello JSON from simulator")
+        return self._process
+
+    def _send_cmd(self, cmd: dict) -> dict:
+        """Send a JSON command and read the JSON response."""
+        proc = self._ensure_process()
+        proc.stdin.write(json.dumps(cmd) + "\n")
+        proc.stdin.flush()
+        line = proc.stdout.readline()
+        if not line:
+            raise RuntimeError("Simulator process closed unexpectedly")
+        return json.loads(line)
+
+    # ── Gym API ─────────────────────────────────────────────────────
+
+    def reset(
+        self, seed: int | None = None, options: dict | None = None
+    ) -> tuple[np.ndarray, dict]:
+        """Reset the environment to a new episode.
+
+        Returns:
+            observation: 35-dim float32 array in [-1, 1]
+            info: dict with extra information
+        """
+        if seed is not None:
+            self._seed = seed
+
+        result = self._send_cmd({
+            "cmd": "reset",
+            "seed": self._seed,
+            "record": self.record,
+        })
+
+        self._tick = 0
+        if self.record:
+            self._recording = [result["state"]]
+
+        obs = result["observations"][self.fighter_index]
+        info = {"state": result["state"]}
+        return np.array(obs, dtype=np.float32), info
+
+    def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict]:
+        """Take one step in the environment.
+
+        Args:
+            action: Integer 0-12 representing the discrete action.
+
+        Returns:
+            observation, reward, terminated, truncated, info
+        """
+        # Build actions: our fighter uses the given action, opponent uses scripted policy
+        action = int(action)
+        opponent_action = int(self._get_opponent_action())
+
+        if self.fighter_index == 0:
+            actions = [action, opponent_action]
+        else:
+            actions = [opponent_action, action]
+
+        result = self._send_cmd({"cmd": "step", "actions": actions})
+        self._tick = result["info"]["tick"]
+
+        if self.record and "state" in result:
+            self._recording.append(result["state"])
+
+        obs = np.array(result["observations"][self.fighter_index], dtype=np.float32)
+        reward = float(result["rewards"][self.fighter_index])
+        terminated = result["done"]
+        truncated = False
+
+        info = {
+            "tick": result["info"]["tick"],
+            "winner": result["info"].get("winner"),
+            "reason": result["info"].get("reason"),
+            "damage_dealt": result["info"].get("damage_dealt", [0, 0])[self.fighter_index],
+            "damage_received": result["info"].get("damage_dealt", [0, 0])[self.opponent_fighter_index],
+            "head_hits": result["info"].get("head_hits", [0, 0])[self.fighter_index],
+            "body_hits": result["info"].get("body_hits", [0, 0])[self.fighter_index],
+            "state": result.get("state"),
+        }
+
+        # Merge stepInfo from the simulator
+        if "stepInfo" in result:
+            info["step_info"] = result["stepInfo"]
+
+        return obs, reward, terminated, truncated, info
+
+    def _get_opponent_action(self) -> int:
+        """Get the opponent's action based on the configured policy."""
+        if self.opponent_policy == "scripted":
+            # Request scripted action from the simulator
+            # We send a state request and extract scripted action from state
+            # Actually, the TS FightEnv has scriptedAction() — we ask for it via observation
+            return self._scripted_opponent_action()
+        elif self.opponent_policy == "random":
+            return int(np.random.randint(0, 13))
+        else:
+            # Placeholder for model-based opponent
+            return 0  # Idle
+
+    def _scripted_opponent_action(self) -> int:
+        """Get scripted action from the TS simulator."""
+        # The scriptedAction is on FightEnv — we approximate it in Python
+        # for the opponent. Full implementation: ask the TS side.
+        # For now, we use a simple heuristic mirroring the TS scriptedAction.
+        obs = self._send_cmd({"cmd": "observation", "fighter": self.opponent_fighter_index})
+        obs_arr = obs["observation"]
+
+        rel_x = obs_arr[3]   # rel.dot(forward)  / ringRadius
+        rel_y = obs_arr[4]   # rel.dot(right)    / ringRadius
+        angle_to_opponent = np.arctan2(obs_arr[6], obs_arr[7])  # sin, cos
+
+        if abs(angle_to_opponent) > 0.22:
+            return 5 if angle_to_opponent > 0 else 6  # TurnLeft / TurnRight
+
+        distance = np.sqrt(rel_x**2 + rel_y**2) * 350  # ringRadius = 350
+
+        if distance > 0.27:  # ~95 units normalized
+            return 1  # MoveForward
+        if distance < 0.16:  # ~58 units normalized
+            return 2  # MoveBackward
+
+        return 7 if np.random.random() < 0.5 else 8  # PunchLeft / PunchRight
+
+    def get_recording(self) -> list[dict]:
+        """Return the full fight recording (frames of FightState)."""
+        if self.record and self._recording:
+            return self._recording
+        # Also try fetching from the TS side
+        result = self._send_cmd({"cmd": "get_recording"})
+        return result.get("recording", [])
+
+    def save_recording(self, filepath: str) -> None:
+        """Save the fight recording to a JSON file."""
+        recording = self.get_recording()
+        os.makedirs(os.path.dirname(filepath) or ".", exist_ok=True)
+        with open(filepath, "w") as f:
+            json.dump({
+                "fighter_index": self.fighter_index,
+                "opponent_policy": self.opponent_policy,
+                "seed": self._seed,
+                "tick_count": len(recording),
+                "frames": recording,
+            }, f, indent=2)
+
+    def close(self) -> None:
+        """Clean up the subprocess."""
+        if not self.shared_process and self._process is not None:
+            try:
+                self._process.stdin.write(json.dumps({"cmd": "close"}) + "\n")
+                self._process.stdin.flush()
+                self._process.wait(timeout=3)
+            except Exception:
+                self._process.kill()
+            self._process = None
+        elif self.shared_process:
+            self._release_shared_process()
+
+    def __del__(self):
+        self.close()
+
+
+class BoxingOpponentEnv(gym.Wrapper):
+    """Wrapper that sets opponent policy for self-play.
+
+    This wraps BoxingEnv to allow dynamic opponent swapping during training.
+    """
+
+    def __init__(self, env: BoxingEnv, opponent_policy_fn):
+        """
+        Args:
+            env: Base BoxingEnv instance.
+            opponent_policy_fn: Callable that returns opponent action given observation.
+        """
+        super().__init__(env)
+        self.opponent_policy_fn = opponent_policy_fn
+
+    def step(self, action):
+        # Override opponent action
+        opponent_action = self.opponent_policy_fn(self.unwrapped)
+        self.unwrapped.opponent_policy = "custom"
+        # Patch the opponent action retrieval
+        original_get = self.unwrapped._get_opponent_action
+        self.unwrapped._get_opponent_action = lambda: opponent_action
+        result = super().step(action)
+        self.unwrapped._get_opponent_action = original_get
+        return result
+
+
+# ── Smoke test ──────────────────────────────────────────────────────
+
+if __name__ == "__main__":
+    print("=== BoxingEnv Smoke Test ===")
+
+    env = BoxingEnv(fighter_index=0, opponent_policy="scripted", record=True)
+    obs, info = env.reset(seed=42)
+    print(f"  Reset: obs shape={obs.shape}, obs range=[{obs.min():.2f}, {obs.max():.2f}]")
+
+    total_reward = 0.0
+    for i in range(500):
+        action = env.action_space.sample()  # Random actions
+        obs, reward, terminated, truncated, info = env.step(int(action))
+        total_reward += reward
+        if i % 100 == 0:
+            dmg = info.get("damage_dealt", 0)
+            print(f"  Step {i}: reward={reward:.3f}, damage_dealt={dmg:.2f}, done={terminated}")
+        if terminated:
+            print(f"  Episode ended at tick {info['tick']}: winner={info.get('winner')}, reason={info.get('reason')}")
+            break
+
+    print(f"  Total reward: {total_reward:.3f}")
+    print(f"  Recording: {len(env.get_recording())} frames")
+
+    env.close()
+    print("=== Smoke test complete ===")

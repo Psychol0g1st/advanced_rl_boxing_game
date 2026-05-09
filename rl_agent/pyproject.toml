@@ -1,0 +1,29 @@
+[project]
+name = "rl-boxing-agent"
+version = "0.1.0"
+description = "RL training pipeline for the 2D boxing arena"
+requires-python = ">=3.11"
+dependencies = [
+    "gymnasium>=1.0",
+    "numpy>=2.0",
+    "torch>=2.5",
+    "stable-baselines3>=2.4",
+    "tensorboard>=2.18",
+    "pyyaml>=6.0",
+    "matplotlib>=3.9",
+    "pillow>=10.0",
+    "tqdm>=4.67.3",
+    "rich>=15.0.0",
+]
+
+[project.scripts]
+train-basic = "scripts.train_basic:main"
+train-styles = "scripts.train_styles:main"
+evaluate = "scripts.evaluate:main"
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
