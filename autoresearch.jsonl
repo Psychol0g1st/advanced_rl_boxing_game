@@ -1,2 +1,4 @@
 {"type":"config","name":"Phase 1 Basic Skill Training","metricName":"fps","metricUnit":"fps","bestDirection":"higher"}
 {"run":1,"commit":"0d057cd","metric":468,"metrics":{},"status":"keep","description":"Phase 1 Stage 2: Dummy training (idle opponent). 500K steps, 468 FPS, ep_rew_mean=12.9","timestamp":1778361791510,"segment":0,"confidence":null}
+{"run":2,"commit":"f77d482","metric":569,"metrics":{},"status":"keep","description":"Phase 1 Stage 3: Scripted opponent training. 1M steps, 569 FPS, ep_rew_mean=12.9. Phase 1 complete!","timestamp":1778361794114,"segment":0,"confidence":null}
+{"type":"config","name":"Phase 2: Aggressive Brawler Style Training","metricName":"ep_rew_mean","metricUnit":"","bestDirection":"higher"}
