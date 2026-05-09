@@ -31,6 +31,18 @@ export function createFighterMeshes(
   const palette = THEME[id];
   const outlineColor = palette.outline;
 
+  const headBarBack = barMesh(`${id}-hbb`, THEME.bar.bg, THEME.bar.bgAlpha, scene);
+  headBarBack.alphaIndex = 1; // Hátra kerül
+
+  const headBar = barMesh(`${id}-hb`, palette.bar, 0.95, scene);
+  headBar.alphaIndex = 2; // Előre kerül (mindig a háttér után rajzolódik ki)
+
+  const staminaBarBack = barMesh(`${id}-sbb`, THEME.bar.bg, THEME.bar.bgAlpha, scene);
+  staminaBarBack.alphaIndex = 1;
+
+  const staminaBar = barMesh(`${id}-sb`, THEME.bar.stamina, 0.95, scene);
+  staminaBar.alphaIndex = 2;
+
   return {
     bodyOutline: disc(`${id}-bodyO`, CONFIG.bodyRadius + THEME.outline.width, outlineColor, scene),
     body: disc(`${id}-body`, CONFIG.bodyRadius, palette.body, scene),
@@ -41,10 +53,10 @@ export function createFighterMeshes(
     leftFist: disc(`${id}-lf`, CONFIG.fistRadius, palette.fist, scene),
     rightFist: disc(`${id}-rf`, CONFIG.fistRadius, palette.fist, scene),
     direction: directionMesh(`${id}-dir`, scene),
-    headBarBack: barMesh(`${id}-hbb`, THEME.bar.bg, THEME.bar.bgAlpha, scene),
-    headBar: barMesh(`${id}-hb`, palette.bar, 0.95, scene),
-    staminaBarBack: barMesh(`${id}-sbb`, THEME.bar.bg, THEME.bar.bgAlpha, scene),
-    staminaBar: barMesh(`${id}-sb`, THEME.bar.stamina, 0.95, scene),
+    headBarBack: headBarBack,
+    headBar: headBar,
+    staminaBarBack: staminaBarBack,
+    staminaBar: staminaBar
   };
 }
 
@@ -77,6 +89,8 @@ function barMesh(name: string, rgb: readonly number[], alpha: number, scene: any
   mat.emissiveColor = new Color3(rgb[0], rgb[1], rgb[2]);
   mat.specularColor = new Color3(0, 0, 0);
   mat.alpha = alpha;
+  mat.transparencyMode = 2; // MATERIAL_ALPHABLEND
+  mat.disableLighting = true;
   mat.backFaceCulling = false;
   mesh.material = mat;
   return mesh;
