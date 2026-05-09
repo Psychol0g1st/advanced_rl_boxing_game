@@ -259,6 +259,10 @@ class BoxingEnv(gym.Env):
         # Merge stepInfo from the simulator
         if "stepInfo" in result:
             info["step_info"] = result["stepInfo"]
+            # Map counter info for reward computation
+            counter_key = f"is_counter_{self.fighter_index}"
+            if counter_key in result["stepInfo"]:
+                info["is_counter"] = result["stepInfo"][counter_key]
 
         return obs, reward, terminated, truncated, info
 

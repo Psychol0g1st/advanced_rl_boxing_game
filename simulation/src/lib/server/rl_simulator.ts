@@ -42,6 +42,14 @@ function computeStepInfo(): Record<string, unknown> {
     info.head_damage_dealt_1 = Math.max(0, prevHealth[1].headCurrent - cur[1].health.headCurrent);
     info.body_damage_dealt_0 = Math.max(0, prevHealth[0].bodyCurrent - cur[0].health.bodyCurrent);
     info.body_damage_dealt_1 = Math.max(0, prevHealth[1].bodyCurrent - cur[1].health.bodyCurrent);
+
+    // Counter-hit detection: damage dealt AND opponent was punching
+    info.is_counter_0 = (info.damage_dealt_0 as number) > 0 && (
+      cur[1].leftFist.active || cur[1].rightFist.active
+    );
+    info.is_counter_1 = (info.damage_dealt_1 as number) > 0 && (
+      cur[0].leftFist.active || cur[0].rightFist.active
+    );
   }
 
   return info;
