@@ -9,6 +9,7 @@ type ProtocolRequest = {
   fighter?: 0 | 1;
   autoReset?: boolean;
   record?: boolean;
+  opponentHealthMult?: number;
 };
 
 const env = new FightEnv(1);
@@ -70,6 +71,10 @@ function handleRequest(request: ProtocolRequest) {
       if (request.record) {
         recording = [env.getState()];
         isRecording = true;
+      }
+      // Apply opponent health multiplier
+      if (request.opponentHealthMult && request.opponentHealthMult !== 1) {
+        env.setOpponentHealth(request.opponentHealthMult);
       }
       capturePrevHealth();
       return { ok: true, observations, state: env.getState(), actionSpace: actionSpace() };

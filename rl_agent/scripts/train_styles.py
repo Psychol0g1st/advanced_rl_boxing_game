@@ -13,6 +13,7 @@ Styles:
 Usage:
     python scripts/train_styles.py --style aggressive
     python scripts/train_styles.py --style all  # Train all 4 styles sequentially
+    python scripts/train_styles.py --style aggressive --opponent-health-mult 3.0
 """
 
 from __future__ import annotations
@@ -74,13 +75,19 @@ class StyleBoxingEnv(gym.Wrapper):
         return obs, shaped_reward, terminated, truncated, info
 
 
-def make_env(fighter_index: int = 0, opponent: str = "scripted", style: str = "base"):
+def make_env(
+    fighter_index: int = 0,
+    opponent: str = "scripted",
+    style: str = "base",
+    opponent_health_mult: float = 1.0,
+):
     """Factory for vectorized environment creation."""
     def _init():
         env = BoxingEnv(
             fighter_index=fighter_index,
             opponent_policy=opponent,
-            shared_process=True,
+            shared_process=False,  # Fresh process to pick up code changes
+            opponent_health_mult=opponent_health_mult,
         )
         return StyleBoxingEnv(env, style)
     return _init
@@ -89,6 +96,7 @@ def make_env(fighter_index: int = 0, opponent: str = "scripted", style: str = "b
 def train_style(
     style: str,
     timesteps: int = 1_000_000,
+    opponent_health_mult: float = 1.0,
 ) -> PPO:
     """Train a single fighting style, warm-starting from basic_v1."""
     print("\n" + "=" * 60)
@@ -101,9 +109,9 @@ def train_style(
         if v != STYLE_WEIGHTS["base"].get(k):
             print(f"    {k}: {v} (base: {STYLE_WEIGHTS['base'].get(k)})")
     print(f"  Timesteps: {timesteps:,}")
+    print(f"  Opponent health mult: {opponent_health_mult}")
     print(f"  Warm-start: {BASIC_MODEL}")
 
-    # Load basic model
     if not BASIC_MODEL.exists():
         raise FileNotFoundError(
             f"Basic model not found at {BASIC_MODEL}. "
@@ -119,15 +127,18 @@ def train_style(
         print(f"  PPO overrides: {overrides}")
         for key, value in overrides.items():
             setattr(model, key, value)
-        # Also update learning rate schedule
         if "learning_rate" in overrides:
             model.lr_schedule = lambda _: overrides["learning_rate"]
 
     # Re-create environment with style wrapper
-    env = DummyVecEnv([make_env(fighter_index=0, opponent="scripted", style=style)])
+    env = DummyVecEnv([make_env(
+        fighter_index=0,
+        opponent="scripted",
+        style=style,
+        opponent_health_mult=opponent_health_mult,
+    )])
     env = VecMonitor(env)
 
-    # Re-attach vec env
     model.set_env(env)
 
     print(f"\n  Training {style} style ({timesteps:,} steps)...")
@@ -150,7 +161,7 @@ def record_style_demo(model: PPO, style: str, n_episodes: int = 3):
             fighter_index=0,
             opponent_policy="scripted",
             record=True,
-            shared_process=True,
+            shared_process=False,
         )
         obs, _ = env.reset(seed=300 + ep)
 
@@ -190,6 +201,10 @@ def main():
         "--record-demos", action="store_true",
         help="Record demonstration episodes for presentation"
     )
+    parser.add_argument(
+        "--opponent-health-mult", type=float, default=1.0,
+        help="Multiplier for opponent health (default: 1.0). 2.0 = double health = longer fights."
+    )
     args = parser.parse_args()
 
     print("=" * 60)
@@ -208,9 +223,10 @@ def main():
 
     timesteps = args.timesteps or 1_000_000
     styles = [args.style] if args.style != "all" else ["aggressive", "counter", "defensive", "balanced"]
+    health_mult = args.opponent_health_mult
 
     for style in styles:
-        model = train_style(style, timesteps)
+        model = train_style(style, timesteps, opponent_health_mult=health_mult)
         if args.record_demos:
             record_style_demo(model, style, n_episodes=3)
 

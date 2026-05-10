@@ -68,14 +68,16 @@ class BoxingEnv(gym.Env):
         seed: int | None = None,
         record: bool = False,
         shared_process: bool = True,
+        opponent_health_mult: float = 1.0,
     ):
         """
         Args:
             fighter_index: 0 (blue) or 1 (red) — which fighter this env controls.
-            opponent_policy: "scripted", "random", or path to a saved model.
+            opponent_policy: "scripted", "random", "idle", or path to a saved model.
             seed: RNG seed for reproducible episodes.
             record: If True, record the full fight state history (for snapshots).
             shared_process: If True, share one TS process across env instances.
+            opponent_health_mult: Multiplier for opponent head/body health (1.0 = normal, 2.0 = double).
         """
         super().__init__()
 
@@ -85,6 +87,7 @@ class BoxingEnv(gym.Env):
         self.record = record
         self.shared_process = shared_process
         self._seed = seed or int(time.time() * 1000) % (2**31)
+        self.opponent_health_mult = opponent_health_mult
 
         # Gym spaces
         self.action_space = gym.spaces.Discrete(13)
@@ -206,6 +209,7 @@ class BoxingEnv(gym.Env):
             "cmd": "reset",
             "seed": self._seed,
             "record": self.record,
+            "opponentHealthMult": self.opponent_health_mult,
         })
 
         self._tick = 0
@@ -259,6 +263,10 @@ class BoxingEnv(gym.Env):
         # Merge stepInfo from the simulator
         if "stepInfo" in result:
             info["step_info"] = result["stepInfo"]
+            # Map counter info for reward computation
+            counter_key = f"is_counter_{self.fighter_index}"
+            if counter_key in result["stepInfo"]:
+                info["is_counter"] = result["stepInfo"][counter_key]
             # Map counter info for reward computation
             counter_key = f"is_counter_{self.fighter_index}"
             if counter_key in result["stepInfo"]:

@@ -40,6 +40,14 @@ export class FightEnv {
     return [this.getObservation(0), this.getObservation(1)];
   }
 
+  setOpponentHealth(mult: number): void {
+    const opp = this.#state.fighters[1];
+    opp.health.headMax = CONFIG.headMax * mult;
+    opp.health.headCurrent = opp.health.headMax;
+    opp.health.bodyMax = CONFIG.bodyMax * mult;
+    opp.health.bodyCurrent = opp.health.bodyMax;
+  }
+
   step(actions: [Action | number, Action | number]): StepResult {
     if (this.#state.done) {
       const emptyInternals: StepInternals = { damage: [0, 0], headHits: [0, 0], bodyHits: [0, 0] };
