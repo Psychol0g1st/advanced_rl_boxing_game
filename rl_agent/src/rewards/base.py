@@ -127,11 +127,12 @@ BASE_WEIGHTS = {
 
 AGGRESSIVE_WEIGHTS = {
     **BASE_WEIGHTS,
-    "damage_dealt": 0.06,       # 2× damage reward
-    "damage_received": -0.01,   # Half penalty (tolerates trading)
-    "head_hit_bonus": 0.04,     # 2× head hit bonus
-    "ring_center": 0.0005,      # Less emphasis on position
-    "facing_opponent": 0.002,   # 4× facing — stay engaged
+    "damage_dealt": 0.15,       # 5× damage reward — overwhelm with offense
+    "damage_received": -0.005,  # Quarter penalty — barely cares about trading
+    "head_hit_bonus": 0.08,     # 4× head hit bonus
+    "ring_center": 0.0002,      # Minimal — doesn't care about ring position
+    "facing_opponent": 0.004,   # 8× facing — face-hug opponent
+    "step_penalty": -0.001,     # Double penalty — push for fast KOs
 }
 
 COUNTER_WEIGHTS = {

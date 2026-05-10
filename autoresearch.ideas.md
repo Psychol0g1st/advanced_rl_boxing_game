@@ -23,3 +23,20 @@
 - Aggressive rewards close-range damage (2×) with half damage penalty
 - Should engage and deal sustained damage, not back away
 - More likely to succeed at 500K steps than counter
+
+### Head-to-Head Results (Critical Finding)
+- **Defensive >> Aggressive** (10-0 at 3×, 8-2 at 1×) — inverts planned RPS
+- Defensive's perfect damage avoidance (50:1 dealt:received ratio) beats everything
+- Training plan predicted Agg > Def but reality is opposite
+- To fix RPS balance:
+  - Boost aggressive damage bonus further (0.10 instead of 0.06)
+  - OR nerf defensive avoidance by reducing damage penalty
+  - OR add "aggressor bonus" — reward for consecutive hits in short window
+
+### Complete Style Comparison (vs 3× scripted opponent)
+| Style | Win Rate | Damage Dealt | Damage Recv | Ep Length | Behavior |
+|---|---|---|---|---|---|
+| Aggressive | 100% | 307 | moderate | 978 | Sustained pressure KO |
+| Defensive | 33% | 305 | ~0 | 973 | Perfect avoidance, ring-out risk |
+| Counter | 0% | ~200 | ~0 | 1450 | Backs away, never counters |
+| Balanced | 0% | 202 | ~0 | 635 | Confused, worst performer |
