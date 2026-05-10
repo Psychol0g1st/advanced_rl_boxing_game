@@ -40,3 +40,25 @@
 | Defensive | 33% | 305 | ~0 | 973 | Perfect avoidance, ring-out risk |
 | Counter | 0% | ~200 | ~0 | 1450 | Backs away, never counters |
 | Balanced | 0% | 202 | ~0 | 635 | Confused, worst performer |
+
+## 🏆 Final RPS Triangle (Experiment #13)
+
+```
+          Counter (0.40)
+           /          \
+    10-0  /            \  8-2
+         /              \
+Hyper-Aggressive ←---- Defensive
+   (5× dmg)    9-1     (50:1 avoidance)
+```
+
+### How it was achieved
+- **Hyper-Aggressive**: 5× damage (0.15) + 8× facing — face-hugging berserker
+- **Defensive**: 3× damage penalty (-0.06) + 3× ring center — perfect avoidance
+- **Counter**: 0.40 counter bonus + low damage penalty — punishes aggressive opponents
+
+### Key lessons
+- 1× health opponent: all styles identical (103-tick KO)
+- 3× health opponent: reward weights matter, styles differentiate
+- RPS requires trade-offs: specialist beats one style, loses to another
+- Counter bonus 0.25 = competitive (6-4), 0.40 = decisive (10-0)
