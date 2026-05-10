@@ -139,7 +139,7 @@ COUNTER_WEIGHTS = {
     **BASE_WEIGHTS,
     "damage_dealt": 0.04,       # Slightly above base — reward landing hits
     "damage_received": -0.01,   # Low penalty — don't retreat, stay in range
-    "counter_bonus": 0.25,      # Huge counter reward — main driver
+    "counter_bonus": 0.40,      # Huge counter reward — main driver
     "head_hit_bonus": 0.03,     # Reward head precision
     "ring_center": 0.003,       # 3× — avoid ring-out
     "facing_opponent": 0.003,   # 10× — stay engaged, face opponent
