@@ -137,11 +137,13 @@ AGGRESSIVE_WEIGHTS = {
 
 COUNTER_WEIGHTS = {
     **BASE_WEIGHTS,
-    "damage_dealt": 0.03,
-    "damage_received": -0.04,   # 2× penalty (avoid getting hit)
-    "counter_bonus": 0.09,      # 3× bonus for counter-hits
-    "head_hit_bonus": 0.01,     # Prefer precision over volume
-    "facing_opponent": 0.0003,
+    "damage_dealt": 0.04,       # Slightly above base — reward landing hits
+    "damage_received": -0.01,   # Low penalty — don't retreat, stay in range
+    "counter_bonus": 0.25,      # Huge counter reward — main driver
+    "head_hit_bonus": 0.03,     # Reward head precision
+    "ring_center": 0.003,       # 3× — avoid ring-out
+    "facing_opponent": 0.003,   # 10× — stay engaged, face opponent
+    "step_penalty": -0.0003,    # Less penalty — allow patience
 }
 
 DEFENSIVE_WEIGHTS = {
