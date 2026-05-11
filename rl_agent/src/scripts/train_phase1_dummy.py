@@ -17,13 +17,14 @@ Evaluation report:       reports/phase1_report.png + phase1_metrics.json
 from __future__ import annotations
 
 import argparse
+import multiprocessing
 import sys
 from pathlib import Path
 
 import torch
 import numpy as np
 from stable_baselines3 import PPO
-from stable_baselines3.common.vec_env import DummyVecEnv
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 from stable_baselines3.common.callbacks import CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
 
@@ -37,32 +38,32 @@ from rewards.phase1 import make_reward
 from evaluation.reporting import generate_report
 
 
-def make_env(reward_fn, fighter_index: int = 0, shared_process: bool = False):
+def make_env(reward_fn, fighter_index: int = 0, opponent: str = "scripted"):
     """Factory for a single monitored BoxingEnv."""
     def _init():
         env = BoxingEnv(
             fighter_index=fighter_index,
-            opponent_policy="idle",
+            opponent_policy=opponent,
             opponent_health_mult=1.0,
             reward_fn=reward_fn,
             record=False,
-            shared_process=shared_process,
+            shared_process=True,  # Share one TS subprocess across envs
         )
-        env = Monitor(env)
-        return env
+        return Monitor(env)
     return _init
 
 
 def main():
     parser = argparse.ArgumentParser(description="Phase 1 — Dummy Training")
-    parser.add_argument("--timesteps", type=int, default=500_000, help="Total training timesteps")
-    parser.add_argument("--n-envs", type=int, default=4, help="Number of parallel envs (DummyVecEnv)")
+    parser.add_argument("--timesteps", type=int, default=1_000_000, help="Total training timesteps")
+    parser.add_argument("--n-envs", type=int, default=None,
+                        help="Number of parallel envs (default: auto-detect from CPU count)")
     parser.add_argument("--device", type=str, default="cpu", help="PyTorch device: cpu | cuda")
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--n-steps", type=int, default=2048)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--gamma", type=float, default=0.99)
-    parser.add_argument("--ent-coef", type=float, default=0.02)
+    parser.add_argument("--ent-coef", type=float, default=0.05)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--eval-episodes", type=int, default=50, help="Episodes for final evaluation")
     parser.add_argument("--save-freq", type=int, default=50_000, help="Checkpoint save frequency")
@@ -72,8 +73,18 @@ def main():
     if args.device != "cpu":
         print(f"WARNING: --device={args.device} requested but project is CPU-only. Forcing cpu.")
         args.device = "cpu"
-    torch.set_num_threads(min(4, torch.get_num_threads()))
-    print(f"[Phase 1] Device: {args.device} | Threads: {torch.get_num_threads()}")
+
+    # ── Thread & process tuning ──────────────────────────────────────────
+    n_cpu = multiprocessing.cpu_count()
+    torch_threads = min(4, n_cpu)
+    torch.set_num_threads(torch_threads)
+
+    # Auto-detect n_envs if not specified
+    if args.n_envs is None:
+        args.n_envs = max(4, min(n_cpu - 2, 16))
+        print(f"[Phase 1] Auto-detected {n_cpu} CPUs → {args.n_envs} envs")
+
+    print(f"[Phase 1] Device: {args.device} | torch threads: {torch_threads} | envs: {args.n_envs}")
 
     # ── Paths ──────────────────────────────────────────────────────
     checkpoints_dir = Path("checkpoints")
@@ -85,10 +96,13 @@ def main():
     reward_fn = make_reward(fighter_index=0)
 
     # ── VecEnv ─────────────────────────────────────────────────────
-    env = DummyVecEnv([
-        make_env(reward_fn, fighter_index=0, shared_process=False)
-        for _ in range(args.n_envs)
-    ])
+    use_subproc = args.n_envs >= 4
+    if use_subproc:
+        env = SubprocVecEnv([make_env(reward_fn, fighter_index=0) for _ in range(args.n_envs)])
+        print(f"[Phase 1] VecEnv: SubprocVecEnv ({args.n_envs} parallel processes)")
+    else:
+        env = DummyVecEnv([make_env(reward_fn, fighter_index=0) for _ in range(args.n_envs)])
+        print(f"[Phase 1] VecEnv: DummyVecEnv ({args.n_envs} sequential envs)")
 
     # ── Model ──────────────────────────────────────────────────────
     model = PPO(

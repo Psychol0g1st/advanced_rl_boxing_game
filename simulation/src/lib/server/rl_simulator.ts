@@ -59,7 +59,7 @@ function computeStepInfo(): Record<string, unknown> {
 function actionSpace() {
   return {
     type: 'discrete',
-    n: 13,
+    n: 14,
     actions: ACTION_NAMES
   };
 }

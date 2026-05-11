@@ -5,7 +5,7 @@ export type Vec2 = {
 };
 
 // Fighter fist state machine.
-export type FistState = 'idle' | 'extending' | 'retracting' | 'cooldown';
+export type FistState = 'idle' | 'extending' | 'retracting' | 'cooldown' | 'guarding';
 
 export type Fist = {
   side: 'left' | 'right';
@@ -15,6 +15,7 @@ export type Fist = {
   active: boolean;
   cooldownTicks: number;
   hasHit: boolean;
+  blocked: boolean;  // true if last hit was blocked by guard/clash
 };
 
 // Fighter health and stamina.
@@ -72,7 +73,9 @@ export enum Action {
   MoveForwardTurnLeft = 9,
   MoveForwardTurnRight = 10,
   MoveBackwardTurnLeft = 11,
-  MoveBackwardTurnRight = 12
+  MoveBackwardTurnRight = 12,
+
+  Block = 13
 }
 
 export const ACTION_NAMES: Record<Action, string> = {
@@ -88,7 +91,8 @@ export const ACTION_NAMES: Record<Action, string> = {
   [Action.MoveForwardTurnLeft]: 'MoveForwardTurnLeft',
   [Action.MoveForwardTurnRight]: 'MoveForwardTurnRight',
   [Action.MoveBackwardTurnLeft]: 'MoveBackwardTurnLeft',
-  [Action.MoveBackwardTurnRight]: 'MoveBackwardTurnRight'
+  [Action.MoveBackwardTurnRight]: 'MoveBackwardTurnRight',
+  [Action.Block]: 'Block'
 };
 
 // Global fight state returned by the environment.
@@ -116,6 +120,9 @@ export type StepResult = {
     damage_dealt: [number, number];
     head_hits: [number, number];
     body_hits: [number, number];
+    blocked: [number, number];
+    countered: [number, number];
+    is_counter?: boolean;
   };
 };
 

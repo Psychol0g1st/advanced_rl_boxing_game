@@ -1,12 +1,17 @@
-"""
-FastAPI inference server for the trained PPO boxing model.
+"""FastAPI inference server for the trained PPO boxing model.
 
 Loads a Stable-Baselines3 PPO checkpoint and serves predictions via HTTP.
 The frontend calls this to get actions for the AI-controlled fighter.
 
 Usage:
     uv run python -m inference_server
-    uv run python -m inference_server --checkpoint checkpoints/basic_v1.zip --port 8001
+    uv run python -m inference_server --checkpoint checkpoints/dummy_v1.zip --port 8001
+
+Endpoints:
+    GET  /health            — server status & current checkpoint
+    GET  /checkpoints       — list available .zip checkpoints
+    POST /load-checkpoint   — hot-swap the loaded model
+    POST /predict           — predict an action from an observation
 """
 
 from __future__ import annotations
@@ -28,16 +33,15 @@ from pydantic import BaseModel, ConfigDict
 
 _MODEL = None
 _MODEL_PATH: Path | None = None
+_CHECKPOINTS_DIR: Path | None = None
 
 
 def load_model(checkpoint_path: Path):
     """Load a PPO model from a checkpoint file."""
-    # Lazy import so SB3/torch only load when the server actually starts
     from stable_baselines3 import PPO
 
     global _MODEL, _MODEL_PATH
     if not checkpoint_path.exists():
-        # Try with .zip extension
         zip_path = checkpoint_path.with_suffix(".zip")
         if zip_path.exists():
             checkpoint_path = zip_path
@@ -48,6 +52,32 @@ def load_model(checkpoint_path: Path):
     _MODEL = PPO.load(str(checkpoint_path), device="cpu")
     _MODEL_PATH = checkpoint_path
     logging.info("Model loaded successfully.")
+
+
+def list_checkpoints(checkpoints_dir: Path) -> list[dict]:
+    """List available .zip checkpoint files with metadata."""
+    if not checkpoints_dir.exists():
+        return []
+    results = []
+    for f in sorted(checkpoints_dir.glob("*.zip")):
+        stat = f.stat()
+        name = f.stem  # filename without .zip
+        # Parse step count from names like "dummy_50000_steps"
+        steps = None
+        if "_steps" in name:
+            try:
+                steps = int(name.split("_")[1])
+            except (IndexError, ValueError):
+                pass
+        results.append({
+            "filename": f.name,
+            "name": name,
+            "steps": steps,
+            "size_bytes": stat.st_size,
+            "modified": stat.st_mtime,
+            "is_final": name.endswith("_v1"),
+        })
+    return results
 
 
 class PredictRequest(BaseModel):
@@ -64,19 +94,28 @@ class PredictResponse(BaseModel):
     model_path: str | None = None
 
 
+class LoadCheckpointRequest(BaseModel):
+    filename: str  # e.g. "dummy_v1.zip"
+
+
 # ── Lifespan ────────────────────────────────────────────────────────
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Load the model on startup."""
+    """Load the default model on startup."""
+    global _CHECKPOINTS_DIR
+    _CHECKPOINTS_DIR = app.state.checkpoints_dir
     checkpoint = app.state.checkpoint
-    load_model(checkpoint)
+    if checkpoint and checkpoint.exists():
+        load_model(checkpoint)
+    else:
+        logging.warning("No default checkpoint found at %s — use /load-checkpoint to load one.", checkpoint)
     yield
 
 
 # ── FastAPI app ─────────────────────────────────────────────────────
 
-def create_app(checkpoint: Path) -> FastAPI:
+def create_app(checkpoint: Path | None = None, checkpoints_dir: Path | None = None) -> FastAPI:
     app = FastAPI(
         title="RL Boxing Inference",
         description="PPO model inference for the 2D boxing arena.",
@@ -85,6 +124,7 @@ def create_app(checkpoint: Path) -> FastAPI:
     )
 
     app.state.checkpoint = checkpoint
+    app.state.checkpoints_dir = checkpoints_dir or (Path(__file__).resolve().parents[1] / "checkpoints")
 
     # CORS: allow the SvelteKit dev server and production
     app.add_middleware(
@@ -99,8 +139,36 @@ def create_app(checkpoint: Path) -> FastAPI:
         return {
             "status": "ok",
             "model_loaded": _MODEL is not None,
-            "checkpoint": str(_MODEL_PATH) if _MODEL_PATH else None,
+            "checkpoint": str(_MODEL_PATH.name) if _MODEL_PATH else None,
+            "checkpoint_path": str(_MODEL_PATH) if _MODEL_PATH else None,
         }
+
+    @app.get("/checkpoints")
+    async def checkpoints():
+        """List available .zip checkpoint files."""
+        cdir = app.state.checkpoints_dir
+        return {
+            "checkpoints_dir": str(cdir),
+            "checkpoints": list_checkpoints(cdir),
+            "current": str(_MODEL_PATH.name) if _MODEL_PATH else None,
+        }
+
+    @app.post("/load-checkpoint")
+    async def load_checkpoint_endpoint(request: LoadCheckpointRequest):
+        """Hot-swap the loaded model to a different checkpoint."""
+        cdir = app.state.checkpoints_dir
+        target = cdir / request.filename
+        try:
+            load_model(target)
+            return {
+                "status": "ok",
+                "checkpoint": str(_MODEL_PATH.name),
+                "checkpoint_path": str(_MODEL_PATH),
+            }
+        except FileNotFoundError as e:
+            raise HTTPException(status_code=404, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to load checkpoint: {e}")
 
     # Action name mapping (copied from types.ts ACTION_NAMES)
     ACTION_NAMES: dict[int, str] = {
@@ -164,7 +232,7 @@ def main():
         type=Path,
         default=Path(__file__).resolve().parents[1]
         / "checkpoints"
-        / "movement_v1.zip",
+        / "dummy_v1.zip",
         help="Path to the PPO checkpoint (.zip)",
     )
     parser.add_argument(

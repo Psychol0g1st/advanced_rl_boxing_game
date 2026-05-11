@@ -1,2 +1,5 @@
 [console_scripts]
+inference-server = inference_server:main
 train-phase1 = scripts.train_phase1_dummy:main
+train-phase2 = scripts.train_phase2_selfplay:main
+train-phase3 = scripts.train_phase3_style:main

@@ -18,6 +18,7 @@
   let redStamina = $state(100);
   let speed = $state(1);
   let redMode = $state<'human' | 'scripted' | 'trained'>('human');
+  let checkpoint = $state('');
 
   function handleUpdate(info: GameUpdate) {
     paused = info.paused;
@@ -55,6 +56,10 @@
     redMode = m;
     canvas?.setRedMode(m);
   }
+
+  function setCheckpoint(filename: string) {
+    checkpoint = filename;
+  }
 </script>
 
 <svelte:head>
@@ -74,6 +79,7 @@
     {lastOutcome}
     {speed}
     {redMode}
+    {checkpoint}
     {blueHp}
     {redHp}
     {blueStamina}
@@ -83,6 +89,7 @@
     onReset={doReset}
     onSpeedChange={setSpeed}
     onRedModeChange={setRedMode}
+    onCheckpointChange={setCheckpoint}
   />
 
   <main class="relative flex-1 min-h-0">

@@ -1,9 +1,9 @@
 import { Action } from '$lib/types';
 
 const GAME_KEYS = [
-  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyC',
+  'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyZ', 'KeyC', 'KeyR',
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
-  'KeyN', 'KeyM', 'Comma', 'Period', 'Space'
+  'KeyN', 'KeyM', 'Comma', 'Period', 'Space', 'ShiftRight'
 ];
 
 export function isGameKey(code: string): boolean {
@@ -38,9 +38,10 @@ export class InputHandler {
 
   actionFromKeys(fighter: 'blue' | 'red'): Action {
     const map = fighter === 'blue'
-      ? { fw: 'KeyW', bw: 'KeyS', l: 'KeyA', r: 'KeyD', sl: 'KeyZ', sr: 'KeyC', pl: 'KeyQ', pr: 'KeyE' }
-      : { fw: 'ArrowUp', bw: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', sl: 'Comma', sr: 'Period', pl: 'KeyN', pr: 'KeyM' };
+      ? { fw: 'KeyW', bw: 'KeyS', l: 'KeyA', r: 'KeyD', sl: 'KeyZ', sr: 'KeyC', pl: 'KeyQ', pr: 'KeyE', block: 'KeyR' }
+      : { fw: 'ArrowUp', bw: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', sl: 'Comma', sr: 'Period', pl: 'KeyN', pr: 'KeyM', block: 'ShiftRight' };
 
+    if (this.pressedKeys.has(map.block)) return Action.Block;
     if (this.pressedKeys.has(map.pl)) return Action.PunchLeft;
     if (this.pressedKeys.has(map.pr)) return Action.PunchRight;
 

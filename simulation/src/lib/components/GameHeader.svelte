@@ -11,6 +11,7 @@
     lastOutcome,
     speed,
     redMode,
+    checkpoint,
     blueHp,
     redHp,
     blueStamina,
@@ -19,7 +20,8 @@
     onStep,
     onReset,
     onSpeedChange,
-    onRedModeChange
+    onRedModeChange,
+    onCheckpointChange
   }: {
     paused: boolean;
     tick: number;
@@ -28,6 +30,7 @@
     lastOutcome: string;
     speed: number;
     redMode: 'human' | 'scripted' | 'trained';
+    checkpoint: string;
     blueHp: string;
     redHp: string;
     blueStamina: number;
@@ -37,6 +40,7 @@
     onReset: () => void;
     onSpeedChange: (s: number) => void;
     onRedModeChange: (m: 'human' | 'scripted' | 'trained') => void;
+    onCheckpointChange: (filename: string) => void;
   } = $props();
 
   let showSettings = $state(false);
@@ -94,8 +98,10 @@
         <SettingsPopup
           {speed}
           {redMode}
+          {checkpoint}
           onSpeedChange={(s) => { onSpeedChange(s); showSettings = false; }}
           onRedModeChange={(m) => { onRedModeChange(m); showSettings = false; }}
+          onCheckpointChange={(f) => { onCheckpointChange(f); }}
           onClose={() => showSettings = false}
         />
       {/if}

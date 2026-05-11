@@ -52,8 +52,8 @@ class BoxingEnv(gym.Env):
     Each instance controls ONE fighter (index 0 = blue, index 1 = red).
     The opponent is controlled by a policy specified at construction time.
 
-    Observation space: Box(35,) — normalized ego-centric features in [-1, 1]
-    Action space: Discrete(13) — see Action enum in types.ts
+    Observation space: Box(37,) — normalized ego-centric features in [-1, 1]
+    Action space: Discrete(14) — see Action enum in types.ts
     """
 
     # ── Class-level process pool for sharing subprocesses ────────────
@@ -99,9 +99,9 @@ class BoxingEnv(gym.Env):
         self._last_obs: np.ndarray | None = None
 
         # Gym spaces
-        self.action_space = gym.spaces.Discrete(13)
+        self.action_space = gym.spaces.Discrete(14)
         self.observation_space = gym.spaces.Box(
-            low=-1.0, high=1.0, shape=(35,), dtype=np.float32
+            low=-1.0, high=1.0, shape=(37,), dtype=np.float32
         )
 
         # Internal
@@ -208,7 +208,7 @@ class BoxingEnv(gym.Env):
         """Reset the environment to a new episode.
 
         Returns:
-            observation: 35-dim float32 array in [-1, 1]
+            observation: 37-dim float32 array in [-1, 1]
             info: dict with extra information
         """
         if seed is not None:
@@ -242,7 +242,7 @@ class BoxingEnv(gym.Env):
         """Take one step in the environment.
 
         Args:
-            action: Integer 0-12 representing the discrete action.
+            action: Integer 0-13 representing the discrete action.
 
         Returns:
             observation, reward, terminated, truncated, info
@@ -279,6 +279,8 @@ class BoxingEnv(gym.Env):
             "damage_received": result["info"].get("damage_dealt", [0, 0])[self.opponent_fighter_index],
             "head_hits": result["info"].get("head_hits", [0, 0])[self.fighter_index],
             "body_hits": result["info"].get("body_hits", [0, 0])[self.fighter_index],
+            "blocked": result["info"].get("blocked", [0, 0])[self.fighter_index],
+            "countered": result["info"].get("countered", [0, 0])[self.fighter_index],
             "state": result.get("state"),
         }
 
@@ -299,15 +301,17 @@ class BoxingEnv(gym.Env):
         """Get the opponent's action based on the configured policy."""
         # Dynamic opponent wrapper (e.g. self-play pool)
         if hasattr(self.opponent_policy, "__call__") and hasattr(self.opponent_policy, "policy"):
-            return int(self.opponent_policy.policy(self._cached_opponent_obs))  # type: ignore[union-attr]
+            return int(self.opponent_policy(self._cached_opponent_obs))  # type: ignore[union-attr]
 
         if callable(self.opponent_policy):
-            return int(self.opponent_policy(self._cached_opponent_obs))
+            result = self.opponent_policy(self._cached_opponent_obs)
+            # SB3 model.predict() returns (action, state) tuple
+            return int(result[0]) if isinstance(result, tuple) else int(result)
 
         if self.opponent_policy == "scripted":
             return self._scripted_opponent_action()
         elif self.opponent_policy == "random":
-            return int(np.random.randint(0, 13))
+            return int(np.random.randint(0, 14))
         elif self.opponent_policy == "idle":
             return 0  # Idle — static dummy, no movement
         elif self.opponent_policy == "rotating":
@@ -315,7 +319,7 @@ class BoxingEnv(gym.Env):
             if r < 0.6:
                 return self._scripted_opponent_action()
             elif r < 0.8:
-                return int(np.random.randint(0, 13))
+                return int(np.random.randint(0, 14))
             else:
                 return 0
         else:
@@ -323,25 +327,69 @@ class BoxingEnv(gym.Env):
             return 0  # Idle
 
     def _scripted_opponent_action(self) -> int:
-        """Get scripted action from the TS simulator."""
+        """Tactical scripted opponent: faces opponent, blocks, strafes, punches."""
         obs = self._send_cmd({"cmd": "observation", "fighter": self.opponent_fighter_index})
         obs_arr = obs["observation"]
 
         rel_x = obs_arr[3]   # rel.dot(forward)  / ringRadius
         rel_y = obs_arr[4]   # rel.dot(right)    / ringRadius
-        angle_to_opponent = np.arctan2(obs_arr[6], obs_arr[7])  # sin, cos
+        sin_angle = obs_arr[6]
+        cos_angle = obs_arr[7]
+        angle_to_opponent = np.arctan2(sin_angle, cos_angle)
 
-        if abs(angle_to_opponent) > 0.22:
+        distance = np.sqrt(rel_x**2 + rel_y**2) * 700  # ringRadius * 2 = 700
+        ring_safety = obs_arr[30]  # ringDistance / ringRadius
+        stamina = obs_arr[14]     # normalized stamina
+
+        # Opponent fist activity
+        opp_left_active = obs_arr[20]  # opponent leftFist.active
+        opp_right_active = obs_arr[23]  # opponent rightFist.active
+        opp_punching = opp_left_active > 0.3 or opp_right_active > 0.3
+
+        # 1. Face the opponent first (most important)
+        if abs(angle_to_opponent) > 0.25:
             return 5 if angle_to_opponent > 0 else 6  # TurnLeft / TurnRight
 
-        distance = np.sqrt(rel_x**2 + rel_y**2) * 350  # ringRadius = 350
+        # 2. Avoid ring edge
+        if ring_safety < 0.15:
+            return 1  # MoveForward (toward center, since we face opponent)
 
-        if distance > 95:
-            return 1  # MoveForward
-        if distance < 58:
-            return 2  # MoveBackward
+        # 3. Block when opponent is punching and we're in range
+        if distance < 130 and opp_punching and np.random.random() < 0.4:
+            return 13  # Block
 
-        return 7 if np.random.random() < 0.5 else 8  # PunchLeft / PunchRight
+        # 4. At distance: approach with occasional lateral movement
+        if distance > 130:
+            r = np.random.random()
+            if r < 0.65:
+                return 1  # MoveForward
+            elif r < 0.80:
+                return 3  # MoveLeft (strafe)
+            else:
+                return 4  # MoveRight (strafe)
+
+        # 5. Too close: retreat or block
+        if distance < 65:
+            r = np.random.random()
+            if r < 0.4:
+                return 2  # MoveBackward
+            elif r < 0.65:
+                return 3 + int(np.random.random() < 0.5)  # MoveLeft/Right
+            else:
+                return 13  # Block
+
+        # 6. In punch range: tactical mix of punch, block, strafe
+        r = np.random.random()
+        if r < 0.35:
+            return 7 if np.random.random() < 0.5 else 8  # PunchLeft / PunchRight
+        elif r < 0.50:
+            return 13  # Block
+        elif r < 0.75:
+            return 3 + int(np.random.random() < 0.5)  # MoveLeft/Right (strafe)
+        elif r < 0.85:
+            return 2  # MoveBackward (create distance)
+        else:
+            return 1  # MoveForward (close gap)
 
     def get_recording(self) -> list[dict]:
         """Return the full fight recording (frames of FightState)."""
@@ -394,10 +442,16 @@ class DynamicOpponent:
 
     def sample(self) -> None:
         """Draw a new opponent from the pool."""
-        self.name, self.policy = self.pool.sample()
+        result = self.pool.sample()
+        self.name = result.name
+        self.policy = result.policy
 
     def __call__(self, obs: np.ndarray) -> int:
-        return self.policy(obs)
+        result = self.policy(obs)
+        # SB3 model.predict() returns (action, state) tuple
+        if isinstance(result, tuple):
+            return int(result[0])
+        return int(result)
 
 
 class BoxingOpponentEnv(gym.Wrapper):

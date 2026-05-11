@@ -1,0 +1,61 @@
+{
+  "total_win_rate": 0.855,
+  "total_ko_rate": 0.02,
+  "total_ringout_rate": 0.39,
+  "opponents": {
+    "random": {
+      "win_rate": 0.55,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.1,
+      "avg_length": 3054.0
+    },
+    "dummy_v1": {
+      "win_rate": 0.7,
+      "ko_rate": 0.15,
+      "ringout_rate": 0.3,
+      "avg_length": 2784.1
+    },
+    "snapshot_4534k": {
+      "win_rate": 1.0,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.05,
+      "avg_length": 3472.9
+    },
+    "snapshot_4644k": {
+      "win_rate": 1.0,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.35,
+      "avg_length": 2772.8
+    },
+    "snapshot_4755k": {
+      "win_rate": 1.0,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.4,
+      "avg_length": 2712.6
+    },
+    "snapshot_4866k": {
+      "win_rate": 1.0,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.35,
+      "avg_length": 2785.7
+    },
+    "snapshot_4976k": {
+      "win_rate": 1.0,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.75,
+      "avg_length": 1940.0
+    },
+    "selfplay_v1": {
+      "win_rate": 0.75,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.5,
+      "avg_length": 2114.8
+    },
+    "idle": {
+      "win_rate": 1.0,
+      "ko_rate": 0.0,
+      "ringout_rate": 0.95,
+      "avg_length": 3410.2
+    }
+  }
+}

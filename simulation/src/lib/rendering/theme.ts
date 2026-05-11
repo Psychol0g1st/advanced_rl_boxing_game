@@ -35,5 +35,5 @@ export const THEME = {
   arm: { thickness: 8, height: 0.14 },
   bar: { width: 84, height: 14, offset: 48, bg: [0.70, 0.70, 0.75] as const, bgAlpha: 0.8, stamina: [0.10, 1.00, 0.25] as const },
 
-  fistAlpha: { idle: 0.55, extending: 1.0, retracting: 0.70, cooldown: 0.40 } as Record<FistState, number>,
+  fistAlpha: { idle: 0.55, extending: 1.0, retracting: 0.70, guarding: 0.85, cooldown: 0.40 } as Record<FistState, number>,
 } as const;

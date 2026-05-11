@@ -6,6 +6,8 @@ src/evaluation/__init__.py
 src/evaluation/reporting.py
 src/rewards/__init__.py
 src/rewards/phase1.py
+src/rewards/phase2.py
+src/rewards/phase3.py
 src/rl_boxing_agent.egg-info/PKG-INFO
 src/rl_boxing_agent.egg-info/SOURCES.txt
 src/rl_boxing_agent.egg-info/dependency_links.txt
@@ -14,6 +16,9 @@ src/rl_boxing_agent.egg-info/requires.txt
 src/rl_boxing_agent.egg-info/top_level.txt
 src/scripts/__init__.py
 src/scripts/train_phase1_dummy.py
+src/scripts/train_phase2_selfplay.py
+src/scripts/train_phase3_style.py
 src/training/__init__.py
 src/training/gpu_config.py
+src/training/opponent_pool.py
 src/utils/__init__.py

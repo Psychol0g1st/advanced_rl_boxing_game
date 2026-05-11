@@ -4,6 +4,10 @@ import { getFighterGeometry } from '$lib/arena/FightEnv';
 import type { FighterMeshes } from './types';
 import type { Fighter, Vec2 } from '$lib/types';
 
+// Track blocked hit flash timers per fighter
+const blockedFlash = new Map<string, number>();
+const counterFlash = new Map<string, number>();
+
 export function updateMeshes(fighters: Fighter[], meshByFighter: Map<'blue' | 'red', FighterMeshes>) {
   for (const fighter of fighters) {
     const meshes = meshByFighter.get(fighter.id);
@@ -22,6 +26,10 @@ export function updateMeshes(fighters: Fighter[], meshByFighter: Map<'blue' | 'r
     placeDisc(meshes.rightFist, geo.rightFist, 0.22);
     setAlpha(meshes.leftFist, THEME.fistAlpha[fighter.leftFist.state]);
     setAlpha(meshes.rightFist, THEME.fistAlpha[fighter.rightFist.state]);
+
+    // Blocked/counter visual feedback
+    setFistColor(meshes.leftFist, fighter, fighter.leftFist);
+    setFistColor(meshes.rightFist, fighter, fighter.rightFist);
 
     const fx = Math.cos(fighter.angle);
     const fy = Math.sin(fighter.angle);
@@ -77,4 +85,25 @@ function setAlpha(m: any, a: number) {
 
 function clamp01(v: number) {
   return Math.max(0, Math.min(1, v));
+}
+
+/** Change fist color to indicate blocked state or guard. */
+function setFistColor(mesh: any, fighter: Fighter, fist: { state: string; blocked: boolean }) {
+  if (!mesh.material) return;
+  const palette = THEME[fighter.id];
+
+  if (fist.blocked) {
+    // Yellow flash for blocked/clashed punch
+    mesh.material.diffuseColor = { r: 1.0, g: 0.9, b: 0.2 } as any;
+    mesh.material.emissiveColor = { r: 1.0, g: 0.85, b: 0.1 } as any;
+  } else if (fist.state === 'guarding') {
+    // Brighter when guarding
+    const c = palette.fist;
+    mesh.material.diffuseColor = { r: Math.min(1, c[0] * 1.3), g: Math.min(1, c[1] * 1.3), b: Math.min(1, c[2] * 1.3) } as any;
+    mesh.material.emissiveColor = { r: c[0] * 0.5, g: c[1] * 0.5, b: c[2] * 0.5 } as any;
+  } else {
+    // Normal
+    mesh.material.diffuseColor = { r: palette.fist[0], g: palette.fist[1], b: palette.fist[2] } as any;
+    mesh.material.emissiveColor = { r: palette.fist[0] * 0.3, g: palette.fist[1] * 0.3, b: palette.fist[2] * 0.3 } as any;
+  }
 }
