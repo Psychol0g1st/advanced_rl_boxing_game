@@ -6,7 +6,7 @@ object per line on stdin/stdout). This wrapper spawns the process and translates
 the protocol into standard Gymnasium `reset()` / `step()` calls.
 
 Usage:
-    env = BoxingEnv(fighter_index=0, opponent_policy="scripted")
+    env = BoxingEnv(fighter_index=0, opponent_policy="idle")
     obs, info = env.reset()
     obs, reward, terminated, truncated, info = env.step(action)
 """
@@ -18,7 +18,7 @@ import subprocess
 import os
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 import gymnasium as gym
@@ -64,20 +64,24 @@ class BoxingEnv(gym.Env):
     def __init__(
         self,
         fighter_index: int = 0,
-        opponent_policy: str = "scripted",
+        opponent_policy: str | Callable[[np.ndarray], int] = "idle",
         seed: int | None = None,
         record: bool = False,
         shared_process: bool = True,
         opponent_health_mult: float = 1.0,
+        reward_fn: Callable[[np.ndarray, dict, bool], float] | None = None,
     ):
         """
         Args:
             fighter_index: 0 (blue) or 1 (red) — which fighter this env controls.
-            opponent_policy: "scripted", "random", "idle", "rotating", or path to a saved model.
+            opponent_policy: "scripted", "random", "idle", or a callable
+                `fn(opponent_obs: np.ndarray) -> int`.
             seed: RNG seed for reproducible episodes.
             record: If True, record the full fight state history (for snapshots).
             shared_process: If True, share one TS process across env instances.
             opponent_health_mult: Multiplier for opponent head/body health (1.0 = normal, 2.0 = double).
+            reward_fn: Optional callback `(obs, info, terminated) -> float` that
+                overrides the simulator's built-in reward.
         """
         super().__init__()
 
@@ -88,6 +92,11 @@ class BoxingEnv(gym.Env):
         self.shared_process = shared_process
         self._seed = seed or int(time.time() * 1000) % (2**31)
         self.opponent_health_mult = opponent_health_mult
+        self.reward_fn = reward_fn
+
+        # Cached observations for callable opponent policies
+        self._cached_opponent_obs: np.ndarray | None = None
+        self._last_obs: np.ndarray | None = None
 
         # Gym spaces
         self.action_space = gym.spaces.Discrete(13)
@@ -205,6 +214,10 @@ class BoxingEnv(gym.Env):
         if seed is not None:
             self._seed = seed
 
+        # If opponent_policy supports dynamic sampling, do it now
+        if hasattr(self.opponent_policy, "sample"):
+            self.opponent_policy.sample()  # type: ignore[union-attr]
+
         result = self._send_cmd({
             "cmd": "reset",
             "seed": self._seed,
@@ -217,8 +230,13 @@ class BoxingEnv(gym.Env):
             self._recording = [result["state"]]
 
         obs = result["observations"][self.fighter_index]
+        self._last_obs = np.array(obs, dtype=np.float32)
+        self._cached_opponent_obs = np.array(
+            result["observations"][self.opponent_fighter_index], dtype=np.float32
+        )
+
         info = {"state": result["state"]}
-        return np.array(obs, dtype=np.float32), info
+        return self._last_obs, info
 
     def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict]:
         """Take one step in the environment.
@@ -229,7 +247,6 @@ class BoxingEnv(gym.Env):
         Returns:
             observation, reward, terminated, truncated, info
         """
-        # Build actions: our fighter uses the given action, opponent uses scripted policy
         action = int(action)
         opponent_action = int(self._get_opponent_action())
 
@@ -245,6 +262,11 @@ class BoxingEnv(gym.Env):
             self._recording.append(result["state"])
 
         obs = np.array(result["observations"][self.fighter_index], dtype=np.float32)
+        self._last_obs = obs
+        self._cached_opponent_obs = np.array(
+            result["observations"][self.opponent_fighter_index], dtype=np.float32
+        )
+
         reward = float(result["rewards"][self.fighter_index])
         terminated = result["done"]
         truncated = False
@@ -263,19 +285,25 @@ class BoxingEnv(gym.Env):
         # Merge stepInfo from the simulator
         if "stepInfo" in result:
             info["step_info"] = result["stepInfo"]
-            # Map counter info for reward computation
             counter_key = f"is_counter_{self.fighter_index}"
             if counter_key in result["stepInfo"]:
                 info["is_counter"] = result["stepInfo"][counter_key]
-            # Map counter info for reward computation
-            counter_key = f"is_counter_{self.fighter_index}"
-            if counter_key in result["stepInfo"]:
-                info["is_counter"] = result["stepInfo"][counter_key]
+
+        # Override reward if custom reward function provided
+        if self.reward_fn is not None and self._last_obs is not None:
+            reward = self.reward_fn(self._last_obs, info, terminated)
 
         return obs, reward, terminated, truncated, info
 
     def _get_opponent_action(self) -> int:
         """Get the opponent's action based on the configured policy."""
+        # Dynamic opponent wrapper (e.g. self-play pool)
+        if hasattr(self.opponent_policy, "__call__") and hasattr(self.opponent_policy, "policy"):
+            return int(self.opponent_policy.policy(self._cached_opponent_obs))  # type: ignore[union-attr]
+
+        if callable(self.opponent_policy):
+            return int(self.opponent_policy(self._cached_opponent_obs))
+
         if self.opponent_policy == "scripted":
             return self._scripted_opponent_action()
         elif self.opponent_policy == "random":
@@ -283,7 +311,6 @@ class BoxingEnv(gym.Env):
         elif self.opponent_policy == "idle":
             return 0  # Idle — static dummy, no movement
         elif self.opponent_policy == "rotating":
-            # Randomly switch behavior: 60% scripted, 20% random, 20% idle
             r = np.random.random()
             if r < 0.6:
                 return self._scripted_opponent_action()
@@ -297,9 +324,6 @@ class BoxingEnv(gym.Env):
 
     def _scripted_opponent_action(self) -> int:
         """Get scripted action from the TS simulator."""
-        # The scriptedAction is on FightEnv — we approximate it in Python
-        # for the opponent. Full implementation: ask the TS side.
-        # For now, we use a simple heuristic mirroring the TS scriptedAction.
         obs = self._send_cmd({"cmd": "observation", "fighter": self.opponent_fighter_index})
         obs_arr = obs["observation"]
 
@@ -312,9 +336,9 @@ class BoxingEnv(gym.Env):
 
         distance = np.sqrt(rel_x**2 + rel_y**2) * 350  # ringRadius = 350
 
-        if distance > 0.27:  # ~95 units normalized
+        if distance > 95:
             return 1  # MoveForward
-        if distance < 0.16:  # ~58 units normalized
+        if distance < 58:
             return 2  # MoveBackward
 
         return 7 if np.random.random() < 0.5 else 8  # PunchLeft / PunchRight
@@ -323,7 +347,6 @@ class BoxingEnv(gym.Env):
         """Return the full fight recording (frames of FightState)."""
         if self.record and self._recording:
             return self._recording
-        # Also try fetching from the TS side
         result = self._send_cmd({"cmd": "get_recording"})
         return result.get("recording", [])
 
@@ -334,7 +357,7 @@ class BoxingEnv(gym.Env):
         with open(filepath, "w") as f:
             json.dump({
                 "fighter_index": self.fighter_index,
-                "opponent_policy": self.opponent_policy,
+                "opponent_policy": str(self.opponent_policy),
                 "seed": self._seed,
                 "tick_count": len(recording),
                 "frames": recording,
@@ -355,6 +378,26 @@ class BoxingEnv(gym.Env):
 
     def __del__(self):
         self.close()
+
+
+class DynamicOpponent:
+    """Helper for self-play opponent pools.
+
+    Holds a sampled opponent policy and name. The ``sample()`` method can be
+    called (e.g. in ``env.reset()``) to draw a new opponent from the pool.
+    """
+
+    def __init__(self, pool: Any):
+        self.pool = pool
+        self.name = "random"
+        self.policy: Callable[[np.ndarray], int] = lambda obs: 0
+
+    def sample(self) -> None:
+        """Draw a new opponent from the pool."""
+        self.name, self.policy = self.pool.sample()
+
+    def __call__(self, obs: np.ndarray) -> int:
+        return self.policy(obs)
 
 
 class BoxingOpponentEnv(gym.Wrapper):

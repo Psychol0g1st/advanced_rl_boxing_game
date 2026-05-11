@@ -1,0 +1,2 @@
+[console_scripts]
+train-phase1 = scripts.train_phase1_dummy:main

@@ -20,8 +20,8 @@ dependencies = [
 
 [project.scripts]
 train-phase1 = "scripts.train_phase1_dummy:main"
-train-phase2 = "scripts.train_phase2_selfplay:main"
-train-phase3 = "scripts.train_phase3_styles:main"
+# train-phase2 = "src.scripts.train_phase2_selfplay:main"
+# train-phase3 = "src.scripts.train_phase3_styles:main"
 
 [build-system]
 requires = ["setuptools>=75"]
