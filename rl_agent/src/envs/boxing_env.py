@@ -73,7 +73,7 @@ class BoxingEnv(gym.Env):
         """
         Args:
             fighter_index: 0 (blue) or 1 (red) — which fighter this env controls.
-            opponent_policy: "scripted", "random", "idle", or path to a saved model.
+            opponent_policy: "scripted", "random", "idle", "rotating", or path to a saved model.
             seed: RNG seed for reproducible episodes.
             record: If True, record the full fight state history (for snapshots).
             shared_process: If True, share one TS process across env instances.
@@ -277,14 +277,20 @@ class BoxingEnv(gym.Env):
     def _get_opponent_action(self) -> int:
         """Get the opponent's action based on the configured policy."""
         if self.opponent_policy == "scripted":
-            # Request scripted action from the simulator
-            # We send a state request and extract scripted action from state
-            # Actually, the TS FightEnv has scriptedAction() — we ask for it via observation
             return self._scripted_opponent_action()
         elif self.opponent_policy == "random":
             return int(np.random.randint(0, 13))
         elif self.opponent_policy == "idle":
             return 0  # Idle — static dummy, no movement
+        elif self.opponent_policy == "rotating":
+            # Randomly switch behavior: 60% scripted, 20% random, 20% idle
+            r = np.random.random()
+            if r < 0.6:
+                return self._scripted_opponent_action()
+            elif r < 0.8:
+                return int(np.random.randint(0, 13))
+            else:
+                return 0
         else:
             # Placeholder for model-based opponent
             return 0  # Idle

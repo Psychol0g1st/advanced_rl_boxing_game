@@ -19,9 +19,9 @@ dependencies = [
 ]
 
 [project.scripts]
-train-basic = "scripts.train_basic:main"
-train-styles = "scripts.train_styles:main"
-evaluate = "scripts.evaluate:main"
+train-phase1 = "scripts.train_phase1_dummy:main"
+train-phase2 = "scripts.train_phase2_selfplay:main"
+train-phase3 = "scripts.train_phase3_styles:main"
 
 [build-system]
 requires = ["setuptools>=75"]

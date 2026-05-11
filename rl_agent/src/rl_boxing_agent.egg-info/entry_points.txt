@@ -1,4 +1,0 @@
-[console_scripts]
-evaluate = scripts.evaluate:main
-train-basic = scripts.train_basic:main
-train-styles = scripts.train_styles:main
