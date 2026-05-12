@@ -1,23 +1,23 @@
 {
   "matchups": {
     "aggressive_vs_defensive": {
-      "aggressive_win_rate": 1.0,
-      "defensive_win_rate": 0.0,
-      "aggressive_ko_wins": 47,
-      "aggressive_ringout_wins": 3,
-      "defensive_ko_wins": 0,
-      "defensive_ringout_wins": 0,
-      "avg_length": 149.9,
+      "aggressive_win_rate": 0.7,
+      "defensive_win_rate": 0.3,
+      "aggressive_ko_wins": 16,
+      "aggressive_ringout_wins": 19,
+      "defensive_ko_wins": 13,
+      "defensive_ringout_wins": 2,
+      "avg_length": 358.2,
       "n_episodes": 50
     }
   },
   "summary": {
     "aggressive": {
-      "overall_win_rate": 1.0,
+      "overall_win_rate": 0.7,
       "total_games": 50
     },
     "defensive": {
-      "overall_win_rate": 0.0,
+      "overall_win_rate": 0.3,
       "total_games": 50
     }
   }

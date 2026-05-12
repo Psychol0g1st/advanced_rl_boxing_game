@@ -6,8 +6,10 @@ fighting styles. Each style gets different reward shaping while still
 competing against the self-play opponent pool.
 
 Styles implemented:
-  - Aggressive: Relentless pressure, high damage, tolerates trading hits.
-  - Defensive:  Avoid damage, control ring center, win by ring-out.
+  - Aggressive:      Relentless pressure, high damage, tolerates trading hits.
+  - Defensive:       Avoid damage, control ring center, win by ring-out.
+  - Counter-Puncher: Guard at range, bait attacks, punish with counter-punches.
+  - Ring-Master:     Push opponent to edge with body position, win by ring-out.
 
 The opponent pool is reused from Phase 2, ensuring styles develop against
 competent opponents rather than exploiting a weak scripted bot.
@@ -52,7 +54,7 @@ from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
 
 from envs.boxing_env import BoxingEnv, DynamicOpponent
-from rewards.phase3 import STYLES, STYLE_NAMES, make_aggressive_reward, make_defensive_reward
+from rewards.phase3 import STYLES, STYLE_NAMES, make_aggressive_reward, make_defensive_reward, make_counter_puncher_reward, make_ring_master_reward
 from training.opponent_pool import OpponentPool
 
 
@@ -456,7 +458,8 @@ def main():
 
     # Load base opponents once (these are clean on-disk models, picklable)
     base_pool_entries = []  # (name, policy_callable, timesteps)
-    base_pool_entries.append(("random", lambda obs: int(np.random.randint(0, 13)), 0))
+    # Random opponent uses full Discrete(14) action space (includes Block)
+    base_pool_entries.append(("random", lambda obs: int(np.random.randint(0, 14)), 0))
 
     phase2_model = PPO.load(init_checkpoint, device="cpu")
     base_pool_entries.append(("selfplay_v1", phase2_model.predict, 5_000_000))
@@ -522,23 +525,41 @@ def main():
 
         # ── RPS Validation ────────────────────────────────────────
         print(f"\n[Phase 3] ═══ Rock-Paper-Scissors Check ═══")
-        if len(trained_models) == 2:
-            names = list(trained_models.keys())
-            a, b = names[0], names[1]
-            win_a = tournament["summary"][a]["overall_win_rate"]
-            win_b = tournament["summary"][b]["overall_win_rate"]
-            if 0.3 < win_a < 0.7:
-                print(f"  ✅ Competitive matchup: {a}={win_a:.1%} vs {b}={win_b:.1%}")
-                print(f"     Both styles have meaningful win rates — styles are differentiated.")
-            elif win_a > 0.7:
-                print(f"  ⚠️  Dominant style: {a} wins {win_a:.1%} — may need reward rebalancing:")
-                print(f"     • Increase incentives for {b}'s strengths")
-                print(f"     • Decrease penalties for {b}'s weaknesses")
-            else:
-                print(f"  ⚠️  Dominant style: {b} wins {win_b:.1%} — may need reward rebalancing")
-        else:
-            # Check for non-transitive relationships with 3+ styles
-            pass  # Simplified for 2-style case
+        n_styles = len(trained_models)
+        if n_styles >= 2:
+            # Check each pair for competitiveness
+            all_competitive = True
+            for key, matchup in tournament["matchups"].items():
+                parts = key.split("_vs_")
+                a, b = parts[0], parts[1]
+                win_a = matchup.get(f"{a}_win_rate", 0)
+                win_b = matchup.get(f"{b}_win_rate", 0)
+                if win_a > 0.7 or win_b > 0.7:
+                    all_competitive = False
+                    dominant = a if win_a > win_b else b
+                    weak = b if win_a > win_b else a
+                    print(f"  ⚠️  Dominant: {dominant} beats {weak} ({max(win_a, win_b):.1%})")
+                    print(f"     Consider increasing incentives for {weak}'s strengths")
+                else:
+                    print(f"  ✅ Competitive: {key} ({win_a:.1%} vs {win_b:.1%})")
+
+            if all_competitive:
+                print(f"  ✅ All {n_styles} styles are competitive — styles are well-differentiated.")
+
+            # Check for rock-paper-scissors cycles (3+ styles)
+            if n_styles >= 3:
+                print(f"\n  Non-transitive cycle check:")
+                style_names = list(trained_models.keys())
+                # Look for cycles: A beats B, B beats C, C beats A
+                for i, a in enumerate(style_names):
+                    for j, b in enumerate(style_names):
+                        if i >= j:
+                            continue
+                        key = f"{a}_vs_{b}"
+                        if key in tournament["matchups"]:
+                            w_a = tournament["matchups"][key].get(f"{a}_win_rate", 0.5)
+                            direction = "→" if w_a > 0.5 else "←"
+                            print(f"    {a} {direction} {b} ({max(w_a, 1-w_a):.1%})")
 
     else:
         print(f"\n[Phase 3] Only 1 style trained — skipping tournament (needs ≥2)")

@@ -1,61 +1,61 @@
 {
-  "total_win_rate": 0.855,
-  "total_ko_rate": 0.02,
-  "total_ringout_rate": 0.39,
+  "total_win_rate": 0.77,
+  "total_ko_rate": 0.47,
+  "total_ringout_rate": 0.27,
   "opponents": {
     "random": {
-      "win_rate": 0.55,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.1,
-      "avg_length": 3054.0
+      "win_rate": 1.0,
+      "ko_rate": 0.35,
+      "ringout_rate": 0.65,
+      "avg_length": 216.9
     },
     "dummy_v1": {
-      "win_rate": 0.7,
-      "ko_rate": 0.15,
-      "ringout_rate": 0.3,
-      "avg_length": 2784.1
+      "win_rate": 0.95,
+      "ko_rate": 0.9,
+      "ringout_rate": 0.05,
+      "avg_length": 183.2
     },
     "snapshot_4534k": {
-      "win_rate": 1.0,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.05,
-      "avg_length": 3472.9
+      "win_rate": 0.45,
+      "ko_rate": 0.35,
+      "ringout_rate": 0.1,
+      "avg_length": 247.1
     },
     "snapshot_4644k": {
-      "win_rate": 1.0,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.35,
-      "avg_length": 2772.8
+      "win_rate": 0.45,
+      "ko_rate": 0.4,
+      "ringout_rate": 0.05,
+      "avg_length": 235.2
     },
     "snapshot_4755k": {
-      "win_rate": 1.0,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.4,
-      "avg_length": 2712.6
+      "win_rate": 0.65,
+      "ko_rate": 0.35,
+      "ringout_rate": 0.3,
+      "avg_length": 281.5
     },
     "snapshot_4866k": {
-      "win_rate": 1.0,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.35,
-      "avg_length": 2785.7
+      "win_rate": 0.75,
+      "ko_rate": 0.55,
+      "ringout_rate": 0.2,
+      "avg_length": 251.8
     },
     "snapshot_4976k": {
-      "win_rate": 1.0,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.75,
-      "avg_length": 1940.0
+      "win_rate": 0.7,
+      "ko_rate": 0.6,
+      "ringout_rate": 0.1,
+      "avg_length": 252.7
     },
     "selfplay_v1": {
-      "win_rate": 0.75,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.5,
-      "avg_length": 2114.8
+      "win_rate": 0.85,
+      "ko_rate": 0.8,
+      "ringout_rate": 0.05,
+      "avg_length": 230.6
     },
     "idle": {
-      "win_rate": 1.0,
-      "ko_rate": 0.0,
-      "ringout_rate": 0.95,
-      "avg_length": 3410.2
+      "win_rate": 0.9,
+      "ko_rate": 0.1,
+      "ringout_rate": 0.5,
+      "avg_length": 1557.6
     }
   }
 }

@@ -82,7 +82,7 @@ def list_checkpoints(checkpoints_dir: Path) -> list[dict]:
 
 class PredictRequest(BaseModel):
     model_config = ConfigDict(
-        json_schema_extra={"example": {"observation": [0.0] * 35}}
+        json_schema_extra={"example": {"observation": [0.0] * 37}}
     )
 
     observation: list[float]
@@ -185,13 +185,14 @@ def create_app(checkpoint: Path | None = None, checkpoints_dir: Path | None = No
         10: "MoveForwardTurnRight",
         11: "MoveBackwardTurnLeft",
         12: "MoveBackwardTurnRight",
+        13: "Block",
     }
 
     @app.post("/predict", response_model=PredictResponse)
     async def predict(request: PredictRequest):
         """Predict an action from an observation vector.
 
-        The observation must be a 35-dim float list in [-1, 1],
+        The observation must be a 37-dim float list in [-1, 1],
         matching the BoxingEnv observation space.
         """
         if _MODEL is None:
@@ -199,10 +200,10 @@ def create_app(checkpoint: Path | None = None, checkpoints_dir: Path | None = No
 
         obs = request.observation
 
-        if len(obs) != 35:
+        if len(obs) != 37:
             raise HTTPException(
                 status_code=400,
-                detail=f"Observation must be 35-dimensional, got {len(obs)}",
+                detail=f"Observation must be 37-dimensional, got {len(obs)}",
             )
 
         obs_arr = np.array(obs, dtype=np.float32).reshape(1, -1)

@@ -3,13 +3,13 @@
   "n_eval_episodes": 50,
   "win_rate": 1.0,
   "loss_rate": 0.0,
-  "ko_rate": 1.0,
-  "ringout_rate": 0.0,
+  "ko_rate": 0.66,
+  "ringout_rate": 0.34,
   "timeout_rate": 0.0,
-  "avg_episode_length": 126.0,
-  "median_episode_length": 126.0,
-  "avg_damage": 102.47,
-  "avg_head_hits": 10.0,
-  "avg_reward": 12.939,
-  "avg_final_distance": 111.9
+  "avg_episode_length": 216.9,
+  "median_episode_length": 203.5,
+  "avg_damage": 84.19,
+  "avg_head_hits": 7.42,
+  "avg_reward": 12.268,
+  "avg_final_distance": 117.1
 }
