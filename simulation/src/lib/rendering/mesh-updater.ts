@@ -8,7 +8,7 @@ import type { Fighter, Vec2 } from '$lib/types';
 const blockedFlash = new Map<string, number>();
 const counterFlash = new Map<string, number>();
 
-export function updateMeshes(fighters: Fighter[], meshByFighter: Map<'blue' | 'red', FighterMeshes>) {
+export function updateMeshes(fighters: Fighter[], meshByFighter: Map<'alfa' | 'beta', FighterMeshes>) {
   for (const fighter of fighters) {
     const meshes = meshByFighter.get(fighter.id);
     if (!meshes) continue;
@@ -30,16 +30,6 @@ export function updateMeshes(fighters: Fighter[], meshByFighter: Map<'blue' | 'r
     // Blocked/counter visual feedback
     setFistColor(meshes.leftFist, fighter, fighter.leftFist);
     setFistColor(meshes.rightFist, fighter, fighter.rightFist);
-
-    const fx = Math.cos(fighter.angle);
-    const fy = Math.sin(fighter.angle);
-    const dOff = THEME.direction.offset;
-    meshes.direction.position.set(
-      fighter.position.x + fx * dOff,
-      0.19,
-      fighter.position.y + fy * dOff
-    );
-    meshes.direction.rotation.y = -fighter.angle;
 
     updateBars(meshes, fighter);
   }

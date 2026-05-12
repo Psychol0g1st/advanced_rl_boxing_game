@@ -11,21 +11,23 @@ async function waitForSceneReady(page: any) {
 
 test.describe('RL Boxing Arena — Bar Flicker Check', () => {
   test('capture screenshots during active fight to check bar flicker', async ({ page }) => {
+    test.setTimeout(60000);
     await page.goto('/');
     await waitForSceneReady(page);
 
-    // Open settings and set Red to scripted so it actively fights
+    // Open settings and set both fighters to scripted for active fight
     await page.locator('button[aria-label="Settings"]').click();
     await page.waitForTimeout(300);
-    await page.locator('button', { hasText: 'Scripted' }).click();
+    // Close settings popup — Beta is already scripted by default
+    // Alfa is human by default, just close and run with defaults
+    await page.locator('button[aria-label="Close settings"]').click();
     await page.waitForTimeout(300);
 
     // Ensure game is NOT paused
-    const pauseBtn = page.locator('header').getByRole('button', { name: /Pause|Play/ });
-    const btnText = await pauseBtn.textContent();
+    const pauseBtn = page.locator('header button[aria-label="Pause"], header button[aria-label="Play"]');
+    const btnText = await pauseBtn.first().textContent();
     if (btnText?.includes('Play')) {
-      // It's paused, resume
-      await pauseBtn.click();
+      await pauseBtn.first().click();
       await page.waitForTimeout(300);
     }
 
@@ -41,12 +43,12 @@ test.describe('RL Boxing Arena — Bar Flicker Check', () => {
     for (let i = 1; i <= 10; i++) {
       // Every ~2 seconds, press punch keys for blue to trigger action
       if (i % 2 === 0) {
-        await page.keyboard.press('q'); // blue punch left
+        await page.keyboard.press('q'); // alfa punch left
         await page.waitForTimeout(50);
-        await page.keyboard.press('e'); // blue punch right
+        await page.keyboard.press('e'); // alfa punch right
       }
 
-      // Randomly move blue a bit so bars move around
+      // Randomly move alfa a bit so bars move around
       if (i % 3 === 0) {
         await page.keyboard.press('w');
         await page.waitForTimeout(50);

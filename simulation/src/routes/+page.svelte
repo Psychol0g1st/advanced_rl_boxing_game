@@ -3,33 +3,37 @@
   import GameHeader from '$lib/components/GameHeader.svelte';
   import type { GameUpdate } from '$lib/types';
   import Clapperboard from '@lucide/svelte/icons/clapperboard';
+  import Eye from '@lucide/svelte/icons/eye';
 
   let canvas: any = $state(null);
 
   // UI state — kept in sync with canvas via onUpdate callback
   let paused = $state(false);
   let tick = $state(0);
-  let blueWins = $state(0);
-  let redWins = $state(0);
+  let alfaWins = $state(0);
+  let betaWins = $state(0);
   let lastOutcome = $state('Fight ready');
-  let blueHp = $state('100/100');
-  let redHp = $state('100/100');
-  let blueStamina = $state(100);
-  let redStamina = $state(100);
+  let alfaHp = $state('100/100');
+  let betaHp = $state('100/100');
+  let alfaStamina = $state(100);
+  let betaStamina = $state(100);
   let speed = $state(1);
-  let redMode = $state<'human' | 'scripted' | 'trained'>('human');
+  let alfaMode = $state<'human' | 'scripted' | 'trained'>('human');
+  let betaMode = $state<'human' | 'scripted' | 'trained'>('scripted');
+  let alfaStyle = $state<'brawler' | 'counter' | 'evasive' | 'sumo'>('brawler');
+  let betaStyle = $state<'brawler' | 'counter' | 'evasive' | 'sumo'>('brawler');
   let checkpoint = $state('');
 
   function handleUpdate(info: GameUpdate) {
     paused = info.paused;
     tick = info.tick;
-    blueWins = info.blueWins;
-    redWins = info.redWins;
+    alfaWins = info.alfaWins;
+    betaWins = info.betaWins;
     lastOutcome = info.lastOutcome;
-    blueHp = `${info.blue.headCurrent.toFixed(0)} / ${info.blue.headMax.toFixed(0)}`;
-    redHp = `${info.red.headCurrent.toFixed(0)} / ${info.red.headMax.toFixed(0)}`;
-    blueStamina = info.blue.stamina;
-    redStamina = info.red.stamina;
+    alfaHp = `${info.alfa.headCurrent.toFixed(0)} / ${info.alfa.headMax.toFixed(0)}`;
+    betaHp = `${info.beta.headCurrent.toFixed(0)} / ${info.beta.headMax.toFixed(0)}`;
+    alfaStamina = info.alfa.stamina;
+    betaStamina = info.beta.stamina;
   }
 
   function togglePause() {
@@ -42,8 +46,8 @@
 
   function doReset() {
     canvas?.resetFight();
-    blueWins = 0;
-    redWins = 0;
+    alfaWins = 0;
+    betaWins = 0;
     lastOutcome = 'Fight reset';
   }
 
@@ -52,9 +56,24 @@
     canvas?.setSpeed(s);
   }
 
-  function setRedMode(m: 'human' | 'scripted' | 'trained') {
-    redMode = m;
-    canvas?.setRedMode(m);
+  function setAlfaMode(m: 'human' | 'scripted' | 'trained') {
+    alfaMode = m;
+    canvas?.setAlfaMode(m);
+  }
+
+  function setBetaMode(m: 'human' | 'scripted' | 'trained') {
+    betaMode = m;
+    canvas?.setBetaMode(m);
+  }
+
+  function setAlfaStyle(s: 'brawler' | 'counter' | 'evasive' | 'sumo') {
+    alfaStyle = s;
+    canvas?.setAlfaStyle(s);
+  }
+
+  function setBetaStyle(s: 'brawler' | 'counter' | 'evasive' | 'sumo') {
+    betaStyle = s;
+    canvas?.setBetaStyle(s);
   }
 
   function setCheckpoint(filename: string) {
@@ -74,21 +93,25 @@
   <GameHeader
     {paused}
     {tick}
-    {blueWins}
-    {redWins}
+    {alfaWins}
+    {betaWins}
     {lastOutcome}
     {speed}
-    {redMode}
+    {alfaMode}
+    {betaMode}
     {checkpoint}
-    {blueHp}
-    {redHp}
-    {blueStamina}
-    {redStamina}
+    {alfaHp}
+    {betaHp}
+    {alfaStamina}
+    {betaStamina}
     onTogglePause={togglePause}
     onStep={doStep}
     onReset={doReset}
     onSpeedChange={setSpeed}
-    onRedModeChange={setRedMode}
+    onAlfaModeChange={setAlfaMode}
+    onBetaModeChange={setBetaMode}
+    onAlfaStyleChange={setAlfaStyle}
+    onBetaStyleChange={setBetaStyle}
     onCheckpointChange={setCheckpoint}
   />
 
@@ -101,10 +124,19 @@
     <!-- Replay viewer link -->
     <a
       href="/replay"
-      class="absolute top-3 right-3 flex items-center gap-1.5 px-3 py-1.5 glass-surface text-xs text-muted-foreground hover:text-foreground rounded-lg border border-border/50 hover:border-border transition-colors z-10"
+      class="absolute top-3 right-30 flex items-center gap-1.5 px-3 py-1.5 glass-surface text-xs text-muted-foreground hover:text-foreground rounded-lg border border-border/50 hover:border-border transition-colors z-10"
     >
       <Clapperboard class="size-3.5" />
       <span class="hidden sm:inline">Replays</span>
+    </a>
+
+    <!-- Training viewer link -->
+    <a
+      href="/training"
+      class="absolute top-3 right-3 flex items-center gap-1.5 px-3 py-1.5 glass-surface text-xs text-muted-foreground hover:text-foreground rounded-lg border border-border/50 hover:border-border transition-colors z-10"
+    >
+      <Eye class="size-3.5" />
+      <span class="hidden sm:inline">Training</span>
     </a>
   </main>
 </div>

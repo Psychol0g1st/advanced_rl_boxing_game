@@ -8,7 +8,8 @@
   import { Action } from '$lib/types';
   import type { RenderState } from '$lib/rendering/types';
 
-  type RedControlMode = 'human' | 'scripted' | 'trained';
+  type ControlMode = 'human' | 'scripted' | 'trained';
+  type FighterStyle = 'brawler' | 'counter' | 'evasive' | 'sumo';
   type SpeedMultiplier = 1 | 2 | 4;
 
   let { onUpdate }: { onUpdate: (info: GameUpdate) => void } = $props();
@@ -20,25 +21,39 @@
   let inputHandler: InputHandler | null = null;
 
   let _paused = $state(false);
-  let _redMode: RedControlMode = $state('human');
+  let _alfaMode: ControlMode = $state('human');
+  let _betaMode: ControlMode = $state('scripted');
+  let _alfaStyle: FighterStyle = $state('brawler');
+  let _betaStyle: FighterStyle = $state('brawler');
   let _speed: SpeedMultiplier = $state(1);
-  let _blueWins = $state(0);
-  let _redWins = $state(0);
+  let _alfaWins = $state(0);
+  let _betaWins = $state(0);
   let _lastOutcome = $state('Fight ready');
   let _lastScoredTick = -1;
   let _roundEndTimer = 0;
   let _mounted = false;
 
   // ── Trained AI state ─────────────────────────────────
-  let _aiAction: number = Action.Idle;
-  let _aiPending = false;
+  let _aiActions: [number, number] = [Action.Idle, Action.Idle];
+  let _aiPending: [boolean, boolean] = [false, false];
   let _aiError = false;
 
   export function togglePause() { _paused = !_paused; emitUpdate(); }
   export function stepOnce() { doStep(); }
   export function resetFight() { doReset(); }
   export function setSpeed(v: number) { _speed = v as SpeedMultiplier; }
-  export function setRedMode(m: string) { _redMode = m as RedControlMode; }
+  export function setAlfaMode(m: string) { _alfaMode = m as ControlMode; }
+  export function setBetaMode(m: string) { _betaMode = m as ControlMode; }
+  export function setAlfaStyle(s: string) { _alfaStyle = s as FighterStyle; }
+  export function setBetaStyle(s: string) { _betaStyle = s as FighterStyle; }
+
+  function getFighterAction(index: 0 | 1): number {
+    const mode = index === 0 ? _alfaMode : _betaMode;
+    const style = index === 0 ? _alfaStyle : _betaStyle;
+    if (mode === 'scripted') return env.scriptedAction(index, style);
+    if (mode === 'trained') return _aiActions[index];
+    return inputHandler!.actionFromKeys(index === 0 ? 'alfa' : 'beta');
+  }
 
   onMount(() => {
     _mounted = true;
@@ -57,7 +72,8 @@
     const ROUND_END_DELAY = 2.5;
 
     // Pre-fetch first AI action if in trained mode
-    if (_redMode === 'trained') prefetchAiAction();
+    if (_betaMode === 'trained') prefetchAiAction(1);
+    if (_alfaMode === 'trained') prefetchAiAction(0);
 
     renderState.engine.runRenderLoop(() => {
       const now = performance.now();
@@ -74,16 +90,9 @@
         accumulator = Math.min(accumulator + rawDt * _speed, 0.25);
 
         while (accumulator >= CONFIG.dt) {
-          const blueAction = inputHandler!.actionFromKeys('blue');
-          let redAction: number;
-          if (_redMode === 'scripted') {
-            redAction = env.scriptedAction(1);
-          } else if (_redMode === 'trained') {
-            redAction = _aiAction;
-          } else {
-            redAction = inputHandler!.actionFromKeys('red');
-          }
-          const result = env.step([blueAction, redAction]);
+          const alfaAction = getFighterAction(0);
+          const betaAction = getFighterAction(1);
+          const result = env.step([alfaAction, betaAction]);
           fightState = env.getState();
           if (result.done) {
             handleOutcome();
@@ -92,9 +101,8 @@
           accumulator -= CONFIG.dt;
 
           // Pre-fetch next AI action asynchronously
-          if (_redMode === 'trained' && !fightState.done) {
-            prefetchAiAction();
-          }
+          if (_betaMode === 'trained' && !fightState.done) prefetchAiAction(1);
+          if (_alfaMode === 'trained' && !fightState.done) prefetchAiAction(0);
           if (fightState.done) break;
         }
         emitUpdate();
@@ -120,56 +128,51 @@
     _lastScoredTick = -1;
     _lastOutcome = 'Fight reset';
     _roundEndTimer = 0;
-    if (_redMode === 'trained') prefetchAiAction();
+    if (_betaMode === 'trained') prefetchAiAction(1);
+    if (_alfaMode === 'trained') prefetchAiAction(0);
     emitUpdate();
   }
 
   function doStep() {
     if (fightState.done) return;
-    const ba = inputHandler!.actionFromKeys('blue');
-    let ra: number;
-    if (_redMode === 'scripted') {
-      ra = env.scriptedAction(1);
-    } else if (_redMode === 'trained') {
-      ra = _aiAction;
-    } else {
-      ra = inputHandler!.actionFromKeys('red');
-    }
-    const result = env.step([ba, ra]);
+    const alfaAction = getFighterAction(0);
+    const betaAction = getFighterAction(1);
+    const result = env.step([alfaAction, betaAction]);
     fightState = env.getState();
     if (result.done) handleOutcome();
-    if (_redMode === 'trained' && !fightState.done) prefetchAiAction();
+    if (_betaMode === 'trained' && !fightState.done) prefetchAiAction(1);
+    if (_alfaMode === 'trained' && !fightState.done) prefetchAiAction(0);
     emitUpdate();
   }
 
   function handleOutcome() {
     if (!fightState.done || fightState.winner === undefined || fightState.tick === _lastScoredTick) return;
     _lastScoredTick = fightState.tick;
-    if (fightState.winner === 0) _blueWins += 1;
-    if (fightState.winner === 1) _redWins += 1;
-    _lastOutcome = `${fightState.winner === 0 ? 'Blue' : 'Red'} wins by ${fightState.reason?.replace('_', ' ') ?? 'decision'}`;
+    if (fightState.winner === 0) _alfaWins += 1;
+    if (fightState.winner === 1) _betaWins += 1;
+    _lastOutcome = `${fightState.winner === 0 ? 'Alfa' : 'Beta'} wins by ${fightState.reason?.replace('_', ' ') ?? 'decision'}`;
   }
 
   function emitUpdate() {
     if (!_mounted) return;
-    const [blue, red] = fightState.fighters;
+    const [alfa, beta] = fightState.fighters;
     onUpdate({
       paused: _paused,
       tick: fightState.tick,
-      blueWins: _blueWins,
-      redWins: _redWins,
+      alfaWins: _alfaWins,
+      betaWins: _betaWins,
       lastOutcome: _lastOutcome,
-      blue: { ...blue.health },
-      red: { ...red.health }
+      alfa: { ...alfa.health },
+      beta: { ...beta.health }
     });
   }
 
   // ── Async AI action fetching ───────────────────────────
-  async function prefetchAiAction() {
-    if (_aiPending) return;
-    _aiPending = true;
+  async function prefetchAiAction(fighterIndex: 0 | 1) {
+    if (_aiPending[fighterIndex]) return;
+    _aiPending[fighterIndex] = true;
     try {
-      const obs = env.getObservation(1); // opponent's (red's) perspective
+      const obs = env.getObservation(fighterIndex);
       const res = await fetch('/api/rl/predict', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -178,16 +181,16 @@
       });
       if (res.ok) {
         const data = await res.json();
-        _aiAction = data.action;
+        _aiActions[fighterIndex] = data.action;
         _aiError = false;
       } else {
         _aiError = true;
       }
     } catch {
       _aiError = true;
-      _aiAction = Action.Idle;
+      _aiActions[fighterIndex] = Action.Idle;
     } finally {
-      _aiPending = false;
+      _aiPending[fighterIndex] = false;
     }
   }
 </script>

@@ -6,40 +6,48 @@
   let {
     paused,
     tick,
-    blueWins,
-    redWins,
+    alfaWins,
+    betaWins,
     lastOutcome,
     speed,
-    redMode,
+    alfaMode,
+    betaMode,
     checkpoint,
-    blueHp,
-    redHp,
-    blueStamina,
-    redStamina,
+    alfaHp,
+    betaHp,
+    alfaStamina,
+    betaStamina,
     onTogglePause,
     onStep,
     onReset,
     onSpeedChange,
-    onRedModeChange,
+    onAlfaModeChange,
+    onBetaModeChange,
+    onAlfaStyleChange,
+    onBetaStyleChange,
     onCheckpointChange
   }: {
     paused: boolean;
     tick: number;
-    blueWins: number;
-    redWins: number;
+    alfaWins: number;
+    betaWins: number;
     lastOutcome: string;
     speed: number;
-    redMode: 'human' | 'scripted' | 'trained';
+    alfaMode: 'human' | 'scripted' | 'trained';
+    betaMode: 'human' | 'scripted' | 'trained';
     checkpoint: string;
-    blueHp: string;
-    redHp: string;
-    blueStamina: number;
-    redStamina: number;
+    alfaHp: string;
+    betaHp: string;
+    alfaStamina: number;
+    betaStamina: number;
     onTogglePause: () => void;
     onStep: () => void;
     onReset: () => void;
     onSpeedChange: (s: number) => void;
-    onRedModeChange: (m: 'human' | 'scripted' | 'trained') => void;
+    onAlfaModeChange: (m: 'human' | 'scripted' | 'trained') => void;
+    onBetaModeChange: (m: 'human' | 'scripted' | 'trained') => void;
+    onAlfaStyleChange: (s: 'brawler' | 'counter' | 'evasive' | 'sumo') => void;
+    onBetaStyleChange: (s: 'brawler' | 'counter' | 'evasive' | 'sumo') => void;
     onCheckpointChange: (filename: string) => void;
   } = $props();
 
@@ -50,8 +58,8 @@
   <!-- left: scores + tick -->
   <div class="flex items-center gap-1.5 min-w-0 shrink-0 sm:gap-2">
     <h1 class="font-serif text-xs font-semibold whitespace-nowrap hidden sm:block sm:text-lg">RL Boxing Arena</h1>
-    <Badge class="bg-indigo-500 text-white text-[10px] sm:text-xs py-0 px-1.5 sm:px-2">B {blueWins}</Badge>
-    <Badge class="bg-rose-500 text-white text-[10px] sm:text-xs py-0 px-1.5 sm:px-2">R {redWins}</Badge>
+    <Badge class="bg-indigo-500 text-white text-[10px] sm:text-xs py-0 px-1.5 sm:px-2">A {alfaWins}</Badge>
+    <Badge class="bg-orange-500 text-white text-[10px] sm:text-xs py-0 px-1.5 sm:px-2">B {betaWins}</Badge>
     <Badge variant="secondary" class="text-[10px] sm:text-xs py-0 px-1.5 sm:px-2">Tick {tick}</Badge>
   </div>
 
@@ -61,11 +69,11 @@
   <!-- center: HP stats (shown on md+ only) -->
   <div class="hidden md:flex items-center gap-2 text-xs">
     <span class="text-[11px] text-muted-foreground whitespace-nowrap" title="Head HP / Stamina">
-      HP {blueHp} · S {blueStamina.toFixed(0)}
+      HP {alfaHp} · S {alfaStamina.toFixed(0)}
     </span>
     <span class="text-border">|</span>
     <span class="text-[11px] text-muted-foreground whitespace-nowrap" title="Head HP / Stamina">
-      HP {redHp} · S {redStamina.toFixed(0)}
+      HP {betaHp} · S {betaStamina.toFixed(0)}
     </span>
   </div>
 
@@ -97,10 +105,14 @@
         ></button>
         <SettingsPopup
           {speed}
-          {redMode}
+          {alfaMode}
+          {betaMode}
           {checkpoint}
           onSpeedChange={(s) => { onSpeedChange(s); showSettings = false; }}
-          onRedModeChange={(m) => { onRedModeChange(m); showSettings = false; }}
+          onAlfaModeChange={(m) => { onAlfaModeChange(m); showSettings = false; }}
+          onBetaModeChange={(m) => { onBetaModeChange(m); showSettings = false; }}
+          onAlfaStyleChange={onAlfaStyleChange}
+          onBetaStyleChange={onBetaStyleChange}
           onCheckpointChange={(f) => { onCheckpointChange(f); }}
           onClose={() => showSettings = false}
         />

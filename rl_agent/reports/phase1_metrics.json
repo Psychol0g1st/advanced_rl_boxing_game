@@ -1,15 +1,15 @@
 {
   "checkpoint": "checkpoints/dummy_v1.zip",
   "n_eval_episodes": 50,
-  "win_rate": 1.0,
-  "loss_rate": 0.0,
-  "ko_rate": 0.66,
-  "ringout_rate": 0.34,
-  "timeout_rate": 0.0,
-  "avg_episode_length": 216.9,
-  "median_episode_length": 203.5,
-  "avg_damage": 84.19,
-  "avg_head_hits": 7.42,
-  "avg_reward": 12.268,
-  "avg_final_distance": 117.1
+  "win_rate": 0.2,
+  "loss_rate": 0.8,
+  "ko_rate": 0.0,
+  "ringout_rate": 0.16,
+  "timeout_rate": 0.04,
+  "avg_episode_length": 1086.7,
+  "median_episode_length": 295.0,
+  "avg_damage": 0.0,
+  "avg_head_hits": 0.0,
+  "avg_reward": -7.408,
+  "avg_final_distance": 214.7
 }

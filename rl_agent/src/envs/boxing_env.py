@@ -30,16 +30,21 @@ _SIM_DIR = _PROJECT_ROOT.parent / "simulation"
 _SIM_SCRIPT = _SIM_DIR / "src" / "lib" / "server" / "rl_simulator.ts"
 
 
-def _find_sim_command() -> tuple[list[str], str]:
+def _find_sim_command(ws_port: int = 0) -> tuple[list[str], str]:
     """Resolve how to invoke the TypeScript simulator.
 
     Uses `pnpm rl:headless` from the simulation directory.
+    When ``ws_port > 0``, the simulator also opens a WebSocket server
+    for real-time visualization of the training process.
 
     Returns:
         (command_list, cwd) — command to execute and working directory.
     """
     if _SIM_DIR.exists():
-        return ["pnpm", "rl:headless", "--", "--stdio"], str(_SIM_DIR)
+        cmd = ["pnpm", "rl:headless", "--", "--stdio"]
+        if ws_port > 0:
+            cmd.append(f"--ws-port={ws_port}")
+        return cmd, str(_SIM_DIR)
     raise RuntimeError(
         f"Simulation directory not found at {_SIM_DIR}. "
         "Ensure the simulation package exists."
@@ -60,6 +65,7 @@ class BoxingEnv(gym.Env):
     _shared_process: subprocess.Popen | None = None
     _shared_counter: int = 0
     _shared_lock: Any = None  # threading.Lock, set on first use
+    _shared_ws_port: int = 0  # ws_port used by the shared process
 
     def __init__(
         self,
@@ -70,6 +76,7 @@ class BoxingEnv(gym.Env):
         shared_process: bool = True,
         opponent_health_mult: float = 1.0,
         reward_fn: Callable[[np.ndarray, dict, bool], float] | None = None,
+        ws_port: int = 0,
     ):
         """
         Args:
@@ -82,6 +89,9 @@ class BoxingEnv(gym.Env):
             opponent_health_mult: Multiplier for opponent head/body health (1.0 = normal, 2.0 = double).
             reward_fn: Optional callback `(obs, info, terminated) -> float` that
                 overrides the simulator's built-in reward.
+            ws_port: If > 0, the TS simulator opens a WebSocket server on this
+                port for real-time fight visualization. Ignored when shared_process=True
+                (the first env instance's ws_port wins).
         """
         super().__init__()
 
@@ -107,12 +117,13 @@ class BoxingEnv(gym.Env):
         # Internal
         self._process: subprocess.Popen | None = None
         self._recording: list[dict] = []
+        self.ws_port = ws_port
         self._tick: int = 0
 
     # ── Process management ──────────────────────────────────────────
 
     @classmethod
-    def _get_shared_process(cls) -> subprocess.Popen:
+    def _get_shared_process(cls, ws_port: int = 0) -> subprocess.Popen:
         """Get or create a shared simulator process."""
         if cls._shared_lock is None:
             import threading
@@ -120,7 +131,8 @@ class BoxingEnv(gym.Env):
 
         with cls._shared_lock:
             if cls._shared_process is None or cls._shared_process.poll() is not None:
-                cmd, cwd = _find_sim_command()
+                cls._shared_ws_port = ws_port
+                cmd, cwd = _find_sim_command(ws_port=ws_port)
                 cls._shared_process = subprocess.Popen(
                     cmd,
                     stdin=subprocess.PIPE,
@@ -165,9 +177,9 @@ class BoxingEnv(gym.Env):
     def _ensure_process(self) -> subprocess.Popen:
         """Get the process for this environment instance."""
         if self.shared_process:
-            return self._get_shared_process()
+            return self._get_shared_process(ws_port=self.ws_port)
         if self._process is None or self._process.poll() is not None:
-            cmd, cwd = _find_sim_command()
+            cmd, cwd = _find_sim_command(ws_port=self.ws_port)
             self._process = subprocess.Popen(
                 cmd,
                 stdin=subprocess.PIPE,
@@ -191,14 +203,22 @@ class BoxingEnv(gym.Env):
         return self._process
 
     def _send_cmd(self, cmd: dict) -> dict:
-        """Send a JSON command and read the JSON response."""
+        """Send a JSON command and read the JSON response.
+
+        Skips blank or non-JSON lines (pnpm startup noise, blank lines)
+        before finding the actual JSON response.
+        """
         proc = self._ensure_process()
         proc.stdin.write(json.dumps(cmd) + "\n")
         proc.stdin.flush()
-        line = proc.stdout.readline()
-        if not line:
-            raise RuntimeError("Simulator process closed unexpectedly")
-        return json.loads(line)
+        for _ in range(50):  # skip up to 50 noise lines
+            line = proc.stdout.readline()
+            if not line:
+                raise RuntimeError("Simulator process closed unexpectedly")
+            line = line.strip()
+            if line and line.startswith("{"):
+                return json.loads(line)
+        raise RuntimeError("Could not find JSON response from simulator")
 
     # ── Gym API ─────────────────────────────────────────────────────
 

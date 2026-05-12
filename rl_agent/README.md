@@ -22,6 +22,34 @@ uv run python src/envs/boxing_env.py
 uv run python src/inference_server.py
 ```
 
+## Headed Training (Live Visualization)
+
+Watch the training process in real-time in your browser:
+
+```bash
+# Terminal 1: Start the SvelteKit dev server
+cd simulation
+pnpm dev
+
+# Terminal 2: Run training with --headed flag
+cd rl_agent
+uv run train-phase1 --headed
+
+# Terminal 3: Open in browser
+#   http://localhost:5173/training?port=8765
+```
+
+For **parallel training visualization** with SubprocVecEnv, multiple envs
+are automatically shown on different WebSocket ports:
+
+```bash
+# 8 parallel envs → first 4 are visible
+uv run train-phase2 --headed --ws-port 8765
+# Browser: http://localhost:5173/training?port=8765,8766,8767,8768
+```
+
+The training script prints the URL with the correct ports when `--headed` is used.
+
 ## Project Structure
 
 ```text
@@ -40,14 +68,17 @@ rl_agent/
 ## Architecture
 
 ```text
-Python (Gymnasium)          TypeScript (Node.js)
-┌─────────────────┐         ┌──────────────────────┐
-│  BoxingEnv      │──JSONL──▶  rl_simulator.ts      │
-│  (subprocess)   │◀─protocol─│  ┌────────────────┐ │
-│                 │         │  │  FightEnv        │ │
-│  PPO / SB3      │         │  │  (2D physics)   │ │
-│  training loop  │         │  └────────────────┘ │
-└─────────────────┘         └──────────────────────┘
+Python (Gymnasium)          TypeScript (Node.js)        Browser
+┌─────────────────┐     ┌──────────────────────┐    ┌─────────────────┐
+│  BoxingEnv      │─JSONL─▶ rl_simulator.ts     │─WS─▶│  /training page  │
+│  (subprocess)   │◀─proto──│  ┌────────────────┐ │    │  Babylon.js      │
+│                 │     │  │  FightEnv        │ │    │  renderer        │
+│  PPO / SB3      │     │  │  (2D physics)   │ │    │  (real-time)     │
+│  training loop  │     │  └────────────────┘ │    └─────────────────┘
+└─────────────────┘     └──────────────────────┘
+       │                        │
+       │ ──headed flag          │ --ws-port=8765
+       │ (enables ws_port)      │ (WebSocket server)
 ```
 
 ## Training Plan

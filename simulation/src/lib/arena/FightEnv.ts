@@ -160,53 +160,106 @@ export class FightEnv {
     return getFighterGeometry(fighter);
   }
 
-  scriptedAction(index: FighterIndex): Action {
+  scriptedAction(index: FighterIndex, style: 'brawler' | 'counter' | 'evasive' | 'sumo' = 'brawler'): Action {
     const self = this.#state.fighters[index];
     const opponent = this.#state.fighters[index === 0 ? 1 : 0];
     const rel = V.sub(opponent.position, self.position);
     const forward = V.forward(self.angle);
     const distance = V.len(rel);
     const signedAngle = Math.atan2(V.cross(forward, rel), V.dot(forward, rel));
-
-    if (self.stunnedTicks > 0) return Action.Idle;
-
     const ringSafety = (CONFIG.ringRadius - V.len(self.position)) / CONFIG.ringRadius;
-
-    // 1. Face opponent first (most important)
-    if (Math.abs(signedAngle) > 0.25) return signedAngle > 0 ? Action.TurnLeft : Action.TurnRight;
-
-    // 2. Avoid ring edge
-    if (ringSafety < 0.15) return Action.MoveForward;  // toward center
-
-    // 3. Block when opponent is punching and we're in range
     const oppPunching = opponent.leftFist.state === 'extending' || opponent.rightFist.state === 'extending';
-    if (oppPunching && distance < 130 && this.#rng.next() < 0.4) {
+
+    // ── Style: Brawler — aggressive, always closing distance and punching
+    if (style === 'brawler') {
+      if (self.stunnedTicks > 0) return Action.Idle;
+      if (Math.abs(signedAngle) > 0.20) return signedAngle > 0 ? Action.TurnLeft : Action.TurnRight;
+      if (ringSafety < 0.15) return Action.MoveForward;
+      if (oppPunching && distance < 130 && this.#rng.next() < 0.25) return Action.Block;
+      if (distance > 110) return Action.MoveForward;
+      if (distance < 55) {
+        const r = this.#rng.next();
+        if (r < 0.3) return Action.MoveBackward;
+        return Action.PunchLeft;
+      }
+      const r = this.#rng.next();
+      if (r < 0.55) return this.#rng.next() < 0.5 ? Action.PunchLeft : Action.PunchRight;
+      if (r < 0.70) return Action.MoveForward;
+      if (r < 0.85) return this.#rng.next() < 0.5 ? Action.MoveLeft : Action.MoveRight;
       return Action.Block;
     }
 
-    // 4. Too far: approach with lateral movement
-    if (distance > 130) {
+    // ── Style: Counter — defensive, waits for opponent to punch, then counters
+    if (style === 'counter') {
+      if (self.stunnedTicks > 0) return Action.Idle;
+      if (Math.abs(signedAngle) > 0.3) return signedAngle > 0 ? Action.TurnLeft : Action.TurnRight;
+      if (ringSafety < 0.15) return Action.MoveForward;
+      if (oppPunching && distance < 130) return Action.Block;
+      if (distance > 140) return Action.MoveForward;
+      if (distance < 60) {
+        const r = this.#rng.next();
+        if (r < 0.5) return Action.MoveBackward;
+        if (r < 0.8) return Action.MoveLeft;
+        return Action.MoveRight;
+      }
       const r = this.#rng.next();
-      if (r < 0.65) return Action.MoveForward;
-      if (r < 0.80) return Action.MoveLeft;
-      return Action.MoveRight;
+      if (r < 0.20) return this.#rng.next() < 0.5 ? Action.PunchLeft : Action.PunchRight;
+      if (r < 0.55) return this.#rng.next() < 0.5 ? Action.MoveLeft : Action.MoveRight;
+      if (r < 0.75) return Action.Block;
+      if (r < 0.90) return Action.MoveBackward;
+      return Action.MoveForward;
     }
 
-    // 5. Too close: retreat or block
-    if (distance < 65) {
+    // ── Style: Evasive — stays at range, circles, picks shots carefully
+    if (style === 'evasive') {
+      if (self.stunnedTicks > 0) return Action.Idle;
+      if (Math.abs(signedAngle) > 0.35) return signedAngle > 0 ? Action.TurnLeft : Action.TurnRight;
+      if (ringSafety < 0.25) return Action.MoveForward;
+      if (distance < 70) {
+        const r = this.#rng.next();
+        if (r < 0.4) return Action.MoveBackward;
+        if (r < 0.7) return this.#rng.next() < 0.5 ? Action.MoveLeft : Action.MoveRight;
+        return Action.Block;
+      }
+      if (distance < 110) {
+        const r = this.#rng.next();
+        if (r < 0.15) return this.#rng.next() < 0.5 ? Action.PunchLeft : Action.PunchRight;
+        if (r < 0.70) return this.#rng.next() < 0.5 ? Action.MoveForwardTurnLeft : Action.MoveForwardTurnRight;
+        return Action.MoveBackward;
+      }
+      // Far away: close distance cautiously
       const r = this.#rng.next();
-      if (r < 0.4) return Action.MoveBackward;
-      if (r < 0.65) return this.#rng.next() < 0.5 ? Action.MoveLeft : Action.MoveRight;
-      return Action.Block;
+      if (r < 0.50) return this.#rng.next() < 0.5 ? Action.MoveForwardTurnLeft : Action.MoveForwardTurnRight;
+      return Action.MoveForward;
     }
 
-    // 6. In range: tactical mix
-    const r = this.#rng.next();
-    if (r < 0.35) return this.#rng.next() < 0.5 ? Action.PunchLeft : Action.PunchRight;
-    if (r < 0.50) return Action.Block;
-    if (r < 0.75) return this.#rng.next() < 0.5 ? Action.MoveLeft : Action.MoveRight;
-    if (r < 0.85) return Action.MoveBackward;
-    return Action.MoveForward;
+    // ── Style: Sumo — pushes to ring edge, focuses on body blows and pushing
+    if (style === 'sumo') {
+      if (self.stunnedTicks > 0) return Action.Idle;
+      if (Math.abs(signedAngle) > 0.20) return signedAngle > 0 ? Action.TurnLeft : Action.TurnRight;
+      // Push toward center when near edge
+      if (ringSafety < 0.30) return Action.MoveForward;
+
+      // Check if opponent is near edge — rush them
+      const oppRingSafety = (CONFIG.ringRadius - V.len(opponent.position)) / CONFIG.ringRadius;
+      if (oppRingSafety < 0.30 && distance < 160) return Action.MoveForward;
+
+      if (distance > 120) return Action.MoveForward;
+      if (distance < 60) {
+        const r = this.#rng.next();
+        if (r < 0.45) return Action.MoveForward; // push
+        if (r < 0.70) return this.#rng.next() < 0.5 ? Action.PunchLeft : Action.PunchRight;
+        return Action.Block;
+      }
+      const r = this.#rng.next();
+      if (r < 0.40) return Action.MoveForward;
+      if (r < 0.65) return this.#rng.next() < 0.5 ? Action.PunchLeft : Action.PunchRight;
+      if (r < 0.80) return Action.Block;
+      return this.#rng.next() < 0.5 ? Action.MoveLeft : Action.MoveRight;
+    }
+
+    // Fallback (should never reach, but satisfies type checker)
+    return Action.Idle;
   }
 
   #createInitialState(seed: number): FightState {
@@ -215,7 +268,7 @@ export class FightEnv {
 
     // Random spawn: pick random positions inside the ring (70% of radius
     // to avoid starting too close to the edge). Ensure fighters don't overlap.
-    const spawnFighter = (label: 'blue' | 'red', otherPos: Vec2 | null): { pos: Vec2; angle: number } => {
+    const spawnFighter = (label: 'alfa' | 'beta', otherPos: Vec2 | null): { pos: Vec2; angle: number } => {
       for (let attempt = 0; attempt < 50; attempt++) {
         const angle = this.#rng.range(0, Math.PI * 2);
         const dist = this.#rng.range(0, ringR * 0.7);
@@ -231,13 +284,13 @@ export class FightEnv {
       return { pos: { x: 0, y: 0 }, angle: 0 };
     };
 
-    const blue = spawnFighter('blue', null);
-    const red = spawnFighter('red', blue.pos);
+    const alfa = spawnFighter('alfa', null);
+    const beta = spawnFighter('beta', alfa.pos);
 
     return {
       fighters: [
-        createFighter('blue', blue.pos, blue.angle),
-        createFighter('red', red.pos, red.angle)
+        createFighter('alfa', alfa.pos, alfa.angle),
+        createFighter('beta', beta.pos, beta.angle)
       ],
       tick: 0,
       maxTicks: CONFIG.maxEpisodeTicks,
@@ -749,7 +802,7 @@ function createFist(side: 'left' | 'right'): Fist {
   };
 }
 
-function createFighter(id: 'blue' | 'red', position: Vec2, angle: number): Fighter {
+function createFighter(id: 'alfa' | 'beta', position: Vec2, angle: number): Fighter {
   return {
     id,
     position,

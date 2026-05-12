@@ -29,8 +29,10 @@ export type FighterHealth = {
 };
 
 // One fighter's full simulation state.
+export type FighterStyle = 'brawler' | 'counter' | 'evasive' | 'sumo';
+
 export type Fighter = {
-  id: 'blue' | 'red';
+  id: 'alfa' | 'beta';
 
   position: Vec2;
   velocity: Vec2;
@@ -130,9 +132,9 @@ export type StepResult = {
 export type GameUpdate = {
   paused: boolean;
   tick: number;
-  blueWins: number;
-  redWins: number;
+  alfaWins: number;
+  betaWins: number;
   lastOutcome: string;
-  blue: { headCurrent: number; headMax: number; bodyCurrent: number; bodyMax: number; stamina: number };
-  red:  { headCurrent: number; headMax: number; bodyCurrent: number; bodyMax: number; stamina: number };
+  alfa: { headCurrent: number; headMax: number; bodyCurrent: number; bodyMax: number; stamina: number };
+  beta:  { headCurrent: number; headMax: number; bodyCurrent: number; bodyMax: number; stamina: number };
 };

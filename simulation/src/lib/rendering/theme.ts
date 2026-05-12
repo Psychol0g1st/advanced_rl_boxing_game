@@ -13,7 +13,7 @@ export const THEME = {
 
   outline: { width: 4 },
 
-  blue: {
+  alfa: {
     body: [0.24, 0.40, 0.90] as const,
     head: [0.50, 0.60, 0.97] as const,
     arm: [0.20, 0.34, 0.78] as const,
@@ -22,16 +22,15 @@ export const THEME = {
     bar: [0.10, 0.50, 1.00] as const,
   },
 
-  red: {
-    body: [0.88, 0.22, 0.28] as const,
-    head: [0.97, 0.50, 0.54] as const,
-    arm: [0.72, 0.16, 0.20] as const,
-    fist: [0.84, 0.36, 0.40] as const,
-    outline: [0.40, 0.08, 0.12] as const,
-    bar: [1.00, 0.15, 0.20] as const,
+  beta: {
+    body: [0.92, 0.52, 0.14] as const,
+    head: [0.97, 0.68, 0.36] as const,
+    arm: [0.76, 0.40, 0.10] as const,
+    fist: [0.90, 0.60, 0.24] as const,
+    outline: [0.40, 0.20, 0.05] as const,
+    bar: [1.00, 0.58, 0.10] as const,
   },
 
-  direction: { color: [0.12, 0.12, 0.14] as const, alpha: 0.55, width: 30, depth: 5, offset: 66 },
   arm: { thickness: 8, height: 0.14 },
   bar: { width: 84, height: 14, offset: 48, bg: [0.70, 0.70, 0.75] as const, bgAlpha: 0.8, stamina: [0.10, 1.00, 0.25] as const },
 

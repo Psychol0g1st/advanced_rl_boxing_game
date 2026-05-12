@@ -1,6 +1,8 @@
 import readline from 'node:readline';
+import { createServer } from 'node:http';
 import { FightEnv } from '../arena/FightEnv.js';
 import { ACTION_NAMES, Action, type FighterHealth, type FightState } from '../types.js';
+import { WebSocket, WebSocketServer } from 'ws';
 
 type ProtocolRequest = {
   cmd?: 'reset' | 'step' | 'state' | 'observation' | 'close' | 'get_recording';
@@ -11,6 +13,10 @@ type ProtocolRequest = {
   record?: boolean;
   opponentHealthMult?: number;
 };
+
+// ── CLI arg parsing ──────────────────────────────────
+const wsPortArg = process.argv.find(a => a.startsWith('--ws-port='));
+const wsPort = wsPortArg ? parseInt(wsPortArg.split('=')[1], 10) : 0;
 
 const env = new FightEnv(1);
 
@@ -64,6 +70,58 @@ function actionSpace() {
   };
 }
 
+// ── WebSocket broadcast ─────────────────────────────
+let wss: WebSocketServer | null = null;
+let broadcastThrottleId: ReturnType<typeof setTimeout> | null = null;
+let lastFightState: FightState | null = null;
+const WS_BROADCAST_INTERVAL_MS = 33; // ~30 FPS cap
+
+function broadcastState(state: FightState) {
+  if (!wss) return;
+  lastFightState = state;
+
+  // Throttle: only schedule if not already pending
+  if (broadcastThrottleId !== null) return;
+  broadcastThrottleId = setTimeout(() => {
+    broadcastThrottleId = null;
+    if (!wss || !lastFightState) return;
+    const data = JSON.stringify({ type: 'fightState', state: lastFightState });
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(data);
+      }
+    }
+  }, WS_BROADCAST_INTERVAL_MS);
+}
+
+function startWsServer(port: number) {
+  const httpServer = createServer();
+  wss = new WebSocketServer({ server: httpServer });
+
+  wss.on('connection', (ws) => {
+    // Send current state immediately on connect
+    if (lastFightState) {
+      ws.send(JSON.stringify({ type: 'fightState', state: lastFightState }));
+    }
+    ws.on('error', () => { /* ignore broken connections */ });
+  });
+
+  httpServer.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      process.stderr.write(`[WS] WARNING: Port ${port} already in use — visualization disabled for this env\n`);
+      wss = null; // Disable broadcast for this env
+    } else {
+      process.stderr.write(`[WS] ERROR: ${err.message}\n`);
+      wss = null;
+    }
+  });
+
+  httpServer.listen(port, () => {
+    // Log to stderr so it doesn't interfere with JSONL stdout
+    process.stderr.write(`[WS] Training viewer WebSocket server on ws://localhost:${port}\n`);
+  });
+}
+
 function handleRequest(request: ProtocolRequest) {
   switch (request.cmd) {
     case 'reset': {
@@ -77,7 +135,9 @@ function handleRequest(request: ProtocolRequest) {
         env.setOpponentHealth(request.opponentHealthMult);
       }
       capturePrevHealth();
-      return { ok: true, observations, state: env.getState(), actionSpace: actionSpace() };
+      const resetState = env.getState();
+      broadcastState(resetState);
+      return { ok: true, observations, state: resetState, actionSpace: actionSpace() };
     }
     case 'step': {
       if (env.getState().done && request.autoReset) {
@@ -92,6 +152,7 @@ function handleRequest(request: ProtocolRequest) {
       if (isRecording) recording.push(env.getState());
       const stepInfo = computeStepInfo();
       capturePrevHealth();
+      broadcastState(env.getState());
       return { ok: true, ...result, state: env.getState(), stepInfo };
     }
     case 'state':
@@ -149,7 +210,17 @@ function smokeTest() {
 }
 
 if (process.argv.includes('--stdio')) {
+  // Start WebSocket server if requested (alongside stdio)
+  if (wsPort > 0) {
+    startWsServer(wsPort);
+  }
   await stdioServer();
+} else if (wsPort > 0) {
+  // Standalone WS-only mode (no stdio) — for testing
+  startWsServer(wsPort);
+  process.stderr.write(`[WS] Standalone mode. Connect browser to ws://localhost:${wsPort}\n`);
+  // Keep alive
+  setInterval(() => { /* noop */ }, 600_000);
 } else {
   smokeTest();
 }

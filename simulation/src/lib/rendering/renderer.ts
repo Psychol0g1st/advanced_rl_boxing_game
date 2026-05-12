@@ -21,9 +21,9 @@ export function initRenderer(canvas: HTMLCanvasElement): RenderState {
 
   createArena(scene);
 
-  const meshByFighter = new Map<'blue' | 'red', FighterMeshes>();
-  meshByFighter.set('blue', createFighterMeshes('blue', scene));
-  meshByFighter.set('red', createFighterMeshes('red', scene));
+  const meshByFighter = new Map<'alfa' | 'beta', FighterMeshes>();
+  meshByFighter.set('alfa', createFighterMeshes('alfa', scene));
+  meshByFighter.set('beta', createFighterMeshes('beta', scene));
 
   return { scene, engine, camera, meshByFighter };
 }

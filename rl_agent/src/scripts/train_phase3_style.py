@@ -68,10 +68,12 @@ class StyleEnvFactory:
         pool: OpponentPool,
         reward_fn: Callable | None = None,
         fighter_index: int = 0,
+        ws_port: int = 0,
     ):
         self.pool = pool
         self.reward_fn = reward_fn
         self.fighter_index = fighter_index
+        self.ws_port = ws_port
 
     def __call__(self) -> Monitor:
         """Create a new monitored BoxingEnv with a DynamicOpponent."""
@@ -82,6 +84,7 @@ class StyleEnvFactory:
             reward_fn=self.reward_fn,
             shared_process=True,
             record=False,
+            ws_port=self.ws_port,
         )
         return Monitor(env)
 
@@ -300,18 +303,45 @@ def train_style(
     checkpoints_dir.mkdir(parents=True, exist_ok=True)
     logs_dir.mkdir(parents=True, exist_ok=True)
 
-    # ── VecEnv ───────────────────────────────────────────────────
-    env_factory = StyleEnvFactory(
-        pool=pool,
-        reward_fn=reward_fn,
-        fighter_index=0,
-    )
+    # ── Headed mode ────────────────────────────────────────────
+    ws_port = 0
+    max_view = 4  # max parallel env panels to show
+    if args.headed:
+        ws_port = args.ws_port
+        print(f"[Phase 3] HEADED MODE: WebSocket visualization on ws://localhost:{ws_port}")
 
-    if args.n_envs >= 4:
-        env = SubprocVecEnv([env_factory for _ in range(args.n_envs)])
+    # ── VecEnv ───────────────────────────────────────────────────
+    use_subproc = args.n_envs >= 4
+    n_view = min(max_view, args.n_envs) if ws_port > 0 and use_subproc else (1 if ws_port > 0 else 0)
+    if n_view > 0:
+        port_list = ','.join(str(ws_port + i) for i in range(n_view))
+        print(f"[Phase 3]   {n_view} env(s) visible at ports {port_list}")
+        print(f"[Phase 3]   Open http://localhost:5173/training?port={port_list}")
+
+    if use_subproc:
+        env_fns = []
+        for i in range(args.n_envs):
+            env_ws_port = (ws_port + i) if i < n_view else 0
+            factory = StyleEnvFactory(
+                pool=pool,
+                reward_fn=reward_fn,
+                fighter_index=0,
+                ws_port=env_ws_port,
+            )
+            env_fns.append(factory)
+        env = SubprocVecEnv(env_fns)
         print(f"[Phase 3] VecEnv: SubprocVecEnv ({args.n_envs} parallel processes)")
     else:
-        env = DummyVecEnv([env_factory for _ in range(args.n_envs)])
+        env_fns = []
+        for i in range(args.n_envs):
+            factory = StyleEnvFactory(
+                pool=pool,
+                reward_fn=reward_fn,
+                fighter_index=0,
+                ws_port=ws_port if i == 0 else 0,
+            )
+            env_fns.append(factory)
+        env = DummyVecEnv(env_fns)
         print(f"[Phase 3] VecEnv: DummyVecEnv ({args.n_envs} sequential envs)")
 
     # ── Model (fine-tune from Phase 2) ────────────────────────────
@@ -401,6 +431,12 @@ def main():
                         help="Episodes per matchup in evaluation (default: 20)")
     parser.add_argument("--matchup-episodes", type=int, default=50,
                         help="Episodes per matchup in final tournament (default: 50)")
+    parser.add_argument("--headed", action="store_true",
+                        help="Enable headed mode: open WebSocket for real-time training visualization")
+    parser.add_argument("--ws-port", type=int, default=8765,
+                        help="WebSocket port for headed mode visualization (default: 8765). "
+                        "When using SubprocVecEnv with --headed, ports are assigned "
+                        "sequentially starting from this value (e.g. 8765, 8766, 8767...).")
     args = parser.parse_args()
 
     # ── CPU-only guard ─────────────────────────────────────────────

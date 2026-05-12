@@ -16,4 +16,6 @@ simulation/dist
 simulation/catalog.sqlite
 simulation/static/models/*.glb
 data/models/*.glb
-
+rl_agent/checkpoints/
+rl_agent/logs
+rl_agent/simulation_data

@@ -7,6 +7,9 @@
   import Brain from '@lucide/svelte/icons/brain';
   import Loader from '@lucide/svelte/icons/loader';
 
+  type ControlMode = 'human' | 'scripted' | 'trained';
+  type FighterStyle = 'brawler' | 'counter' | 'evasive' | 'sumo';
+
   type CheckpointInfo = {
     filename: string;
     name: string;
@@ -17,22 +20,32 @@
 
   let {
     speed,
-    redMode,
+    alfaMode,
+    betaMode,
     checkpoint,
     onSpeedChange,
-    onRedModeChange,
+    onAlfaModeChange,
+    onBetaModeChange,
+    onAlfaStyleChange,
+    onBetaStyleChange,
     onCheckpointChange,
     onClose
   }: {
     speed: number;
-    redMode: 'human' | 'scripted' | 'trained';
+    alfaMode: ControlMode;
+    betaMode: ControlMode;
     checkpoint: string;
     onSpeedChange: (s: number) => void;
-    onRedModeChange: (m: 'human' | 'scripted' | 'trained') => void;
+    onAlfaModeChange: (m: ControlMode) => void;
+    onBetaModeChange: (m: ControlMode) => void;
+    onAlfaStyleChange: (s: FighterStyle) => void;
+    onBetaStyleChange: (s: FighterStyle) => void;
     onCheckpointChange: (filename: string) => void;
     onClose: () => void;
   } = $props();
 
+  let alfaStyle = $state<FighterStyle>('brawler');
+  let betaStyle = $state<FighterStyle>('brawler');
   let checkpoints: CheckpointInfo[] = $state([]);
   let currentCheckpoint: string | null = $state(null);
   let loadingCheckpoints = $state(false);
@@ -40,13 +53,19 @@
   let checkpointError: string | null = $state(null);
   let showCheckpointList = $state(false);
 
+  const STYLES: { value: FighterStyle; label: string; desc: string }[] = [
+    { value: 'brawler', label: 'Brawler', desc: 'Aggressive, always attacking' },
+    { value: 'counter', label: 'Counter', desc: 'Defensive, waits to counter-punch' },
+    { value: 'evasive', label: 'Evasive', desc: 'Stays at range, circles opponent' },
+    { value: 'sumo', label: 'Sumo', desc: 'Pushes opponent to ring edge' },
+  ];
+
   onMount(() => {
-    if (redMode === 'trained') fetchCheckpoints();
+    if (alfaMode === 'trained' || betaMode === 'trained') fetchCheckpoints();
   });
 
   $effect(() => {
-    // Re-fetch when switching to trained mode
-    if (redMode === 'trained' && checkpoints.length === 0) fetchCheckpoints();
+    if ((alfaMode === 'trained' || betaMode === 'trained') && checkpoints.length === 0) fetchCheckpoints();
   });
 
   async function fetchCheckpoints() {
@@ -106,9 +125,17 @@
     if (cp.steps) return `${cp.name} (${cp.steps.toLocaleString()} steps)`;
     return cp.name;
   }
+
+  function handleAlfaModeChange(m: ControlMode) {
+    onAlfaModeChange(m);
+  }
+
+  function handleBetaModeChange(m: ControlMode) {
+    onBetaModeChange(m);
+  }
 </script>
 
-<Card class="absolute right-0 top-full mt-1 z-40 w-64 shadow-xl">
+<Card class="absolute right-0 top-full mt-1 z-40 w-72 shadow-xl">
   <CardContent class="p-4 space-y-4">
     <div class="flex items-center justify-between">
       <h3 class="font-semibold text-sm">Settings</h3>
@@ -132,42 +159,106 @@
       </div>
     </div>
 
-    <!-- Red control mode -->
+    <!-- Alfa (A) fighter control -->
     <div>
-      <p class="text-xs font-medium text-muted-foreground mb-2">Red Fighter Control</p>
-      <div class="flex gap-1">
+      <p class="text-xs font-medium text-indigo-600 mb-1.5">Alfa (A) Fighter</p>
+      <div class="flex gap-1 mb-2">
         <Button
           size="sm"
-          variant={redMode === 'human' ? 'default' : 'outline'}
-          class="flex-1 h-9"
-          title="2P Keyboard — play with two players on one keyboard"
-          onclick={() => onRedModeChange('human')}
+          variant={alfaMode === 'human' ? 'default' : 'outline'}
+          class="flex-1 h-8 text-[11px]"
+          title="Player 1 — WASD + QE keys"
+          onclick={() => handleAlfaModeChange('human')}
         >
-          <Gamepad2 class="size-4" />
+          <Gamepad2 class="size-3.5" />
         </Button>
         <Button
           size="sm"
-          variant={redMode === 'scripted' ? 'default' : 'outline'}
-          class="flex-1 h-9"
-          title="Scripted AI — simple heuristic opponent"
-          onclick={() => onRedModeChange('scripted')}
+          variant={alfaMode === 'scripted' ? 'default' : 'outline'}
+          class="flex-1 h-8 text-[11px]"
+          title="Scripted AI — heuristic opponent"
+          onclick={() => handleAlfaModeChange('scripted')}
         >
-          <Bot class="size-4" />
+          <Bot class="size-3.5" />
         </Button>
         <Button
           size="sm"
-          variant={redMode === 'trained' ? 'default' : 'outline'}
-          class="flex-1 h-9"
+          variant={alfaMode === 'trained' ? 'default' : 'outline'}
+          class="flex-1 h-8 text-[11px]"
           title="Trained AI — PPO neural network"
-          onclick={() => onRedModeChange('trained')}
+          onclick={() => handleAlfaModeChange('trained')}
         >
-          <Brain class="size-4" />
+          <Brain class="size-3.5" />
         </Button>
       </div>
+      {#if alfaMode === 'scripted'}
+        <div class="flex gap-1">
+          {#each STYLES as s}
+            <Button
+              size="sm"
+              variant={alfaStyle === s.value ? 'default' : 'outline'}
+              class="flex-1 h-6 text-[10px] px-1"
+              title="{s.desc}"
+              onclick={() => { alfaStyle = s.value; onAlfaStyleChange(s.value); }}
+            >
+              {s.label}
+            </Button>
+          {/each}
+        </div>
+      {/if}
     </div>
 
-    <!-- Checkpoint selector (visible only in trained mode) -->
-    {#if redMode === 'trained'}
+    <!-- Beta (B) fighter control -->
+    <div>
+      <p class="text-xs font-medium text-orange-500 mb-1.5">Beta (B) Fighter</p>
+      <div class="flex gap-1 mb-2">
+        <Button
+          size="sm"
+          variant={betaMode === 'human' ? 'default' : 'outline'}
+          class="flex-1 h-8 text-[11px]"
+          title="Player 2 — Arrow keys + NM"
+          onclick={() => handleBetaModeChange('human')}
+        >
+          <Gamepad2 class="size-3.5" />
+        </Button>
+        <Button
+          size="sm"
+          variant={betaMode === 'scripted' ? 'default' : 'outline'}
+          class="flex-1 h-8 text-[11px]"
+          title="Scripted AI — heuristic opponent"
+          onclick={() => handleBetaModeChange('scripted')}
+        >
+          <Bot class="size-3.5" />
+        </Button>
+        <Button
+          size="sm"
+          variant={betaMode === 'trained' ? 'default' : 'outline'}
+          class="flex-1 h-8 text-[11px]"
+          title="Trained AI — PPO neural network"
+          onclick={() => handleBetaModeChange('trained')}
+        >
+          <Brain class="size-3.5" />
+        </Button>
+      </div>
+      {#if betaMode === 'scripted'}
+        <div class="flex gap-1">
+          {#each STYLES as s}
+            <Button
+              size="sm"
+              variant={betaStyle === s.value ? 'default' : 'outline'}
+              class="flex-1 h-6 text-[10px] px-1"
+              title="{s.desc}"
+              onclick={() => { betaStyle = s.value; onBetaStyleChange(s.value); }}
+            >
+              {s.label}
+            </Button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+
+    <!-- Checkpoint selector (visible only when either fighter is in trained mode) -->
+    {#if alfaMode === 'trained' || betaMode === 'trained'}
       <div>
         <p class="text-xs font-medium text-muted-foreground mb-1.5">Checkpoint</p>
 
@@ -179,7 +270,6 @@
         {:else if checkpointError && checkpoints.length === 0}
           <p class="text-[11px] text-destructive leading-snug">{checkpointError}</p>
         {:else if checkpoints.length > 0}
-          <!-- Current checkpoint display / toggle -->
           <Button
             size="sm"
             variant="outline"
@@ -190,7 +280,6 @@
             <span class="truncate">{currentCheckpoint ?? checkpoint ?? 'Select checkpoint…'}</span>
           </Button>
 
-          <!-- Dropdown list -->
           {#if showCheckpointList}
             <div class="mt-1 border border-border rounded-md bg-background shadow-lg max-h-48 overflow-y-auto">
               {#each checkpoints as cp}
@@ -206,7 +295,6 @@
             </div>
           {/if}
 
-          <!-- Loading indicator when swapping model -->
           {#if loadingModel}
             <div class="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
               <Loader class="size-3 animate-spin" />
@@ -214,7 +302,6 @@
             </div>
           {/if}
 
-          <!-- Inline error for load failure -->
           {#if checkpointError && checkpoints.length > 0}
             <p class="text-[11px] text-destructive leading-snug mt-1">{checkpointError}</p>
           {/if}
@@ -229,14 +316,14 @@
       <p class="text-xs font-medium text-muted-foreground mb-2">Keyboard Controls</p>
       <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
         <div>
-          <p class="font-semibold text-indigo-600">Blue</p>
+          <p class="font-semibold text-indigo-600">Alfa (A)</p>
           <p>W/S — Move fwd/back</p>
           <p>A/D — Turn left/right</p>
           <p>Z/C — Strafe left/right</p>
           <p>Q/E — Punch left/right</p>
         </div>
         <div>
-          <p class="font-semibold text-rose-600">Red</p>
+          <p class="font-semibold text-orange-500">Beta (B)</p>
           <p>↑/↓ — Move fwd/back</p>
           <p>←/→ — Turn left/right</p>
           <p>,/. — Strafe left/right</p>

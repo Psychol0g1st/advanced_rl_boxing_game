@@ -9,7 +9,6 @@ export type FighterMeshes = {
   rightArm: any;
   leftFist: any;
   rightFist: any;
-  direction: any;
   headBarBack: any;
   headBar: any;
   staminaBarBack: any;
@@ -20,7 +19,7 @@ export type RenderState = {
   scene: any;
   engine: any;
   camera: any;
-  meshByFighter: Map<'blue' | 'red', FighterMeshes>;
+  meshByFighter: Map<'alfa' | 'beta', FighterMeshes>;
 };
 
 export type RenderUpdate = {

@@ -36,8 +36,8 @@ export class InputHandler {
     }
   }
 
-  actionFromKeys(fighter: 'blue' | 'red'): Action {
-    const map = fighter === 'blue'
+  actionFromKeys(fighter: 'alfa' | 'beta'): Action {
+    const map = fighter === 'alfa'
       ? { fw: 'KeyW', bw: 'KeyS', l: 'KeyA', r: 'KeyD', sl: 'KeyZ', sr: 'KeyC', pl: 'KeyQ', pr: 'KeyE', block: 'KeyR' }
       : { fw: 'ArrowUp', bw: 'ArrowDown', l: 'ArrowLeft', r: 'ArrowRight', sl: 'Comma', sr: 'Period', pl: 'KeyN', pr: 'KeyM', block: 'ShiftRight' };
 

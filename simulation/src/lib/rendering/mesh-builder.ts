@@ -25,17 +25,17 @@ export function createArena(scene: any) {
 }
 
 export function createFighterMeshes(
-  id: 'blue' | 'red',
+  id: 'alfa' | 'beta',
   scene: any
 ): FighterMeshes {
   const palette = THEME[id];
   const outlineColor = palette.outline;
 
   const headBarBack = barMesh(`${id}-hbb`, THEME.bar.bg, THEME.bar.bgAlpha, scene);
-  headBarBack.alphaIndex = 1; // Hátra kerül
+  headBarBack.alphaIndex = 1;
 
   const headBar = barMesh(`${id}-hb`, palette.bar, 0.95, scene);
-  headBar.alphaIndex = 2; // Előre kerül (mindig a háttér után rajzolódik ki)
+  headBar.alphaIndex = 2;
 
   const staminaBarBack = barMesh(`${id}-sbb`, THEME.bar.bg, THEME.bar.bgAlpha, scene);
   staminaBarBack.alphaIndex = 1;
@@ -52,7 +52,6 @@ export function createFighterMeshes(
     rightArm: armMesh(`${id}-ra`, palette.arm, scene),
     leftFist: disc(`${id}-lf`, CONFIG.fistRadius, palette.fist, scene),
     rightFist: disc(`${id}-rf`, CONFIG.fistRadius, palette.fist, scene),
-    direction: directionMesh(`${id}-dir`, scene),
     headBarBack: headBarBack,
     headBar: headBar,
     staminaBarBack: staminaBarBack,
@@ -71,13 +70,6 @@ function armMesh(name: string, rgb: readonly number[], scene: any) {
   const { thickness, height } = THEME.arm;
   const mesh = MeshBuilder.CreateBox(name, { width: 1, height, depth: thickness }, scene);
   mesh.material = makeMat(`${name}-mat`, rgb, scene);
-  return mesh;
-}
-
-function directionMesh(name: string, scene: any) {
-  const { width, depth } = THEME.direction;
-  const mesh = MeshBuilder.CreateBox(name, { width, height: 0.18, depth }, scene);
-  mesh.material = makeMat(`${name}-mat`, THEME.direction.color, scene, THEME.direction.alpha);
   return mesh;
 }
 

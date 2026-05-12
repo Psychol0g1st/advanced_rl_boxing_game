@@ -74,10 +74,12 @@ class SelfPlayEnvFactory:
         pool: OpponentPool,
         reward_fn: Callable | None = None,
         fighter_index: int = 0,
+        ws_port: int = 0,
     ):
         self.pool = pool
         self.reward_fn = reward_fn
         self.fighter_index = fighter_index
+        self.ws_port = ws_port
 
     def __call__(self) -> Monitor:
         """Create a new monitored BoxingEnv with a DynamicOpponent."""
@@ -88,6 +90,7 @@ class SelfPlayEnvFactory:
             reward_fn=self.reward_fn,
             shared_process=True,  # Share one TS subprocess across all envs
             record=False,
+            ws_port=self.ws_port,
         )
         return Monitor(env)
 
@@ -320,6 +323,12 @@ Examples:
                         help="Run evaluation tournament every N timesteps (default: 500,000)")
     parser.add_argument("--eval-episodes", type=int, default=20,
                         help="Episodes per opponent in evaluation (default: 20)")
+    parser.add_argument("--headed", action="store_true",
+                        help="Enable headed mode: open WebSocket for real-time training visualization")
+    parser.add_argument("--ws-port", type=int, default=8765,
+                        help="WebSocket port for headed mode visualization (default: 8765). "
+                        "When using SubprocVecEnv with --headed, ports are assigned "
+                        "sequentially starting from this value (e.g. 8765, 8766, 8767...).")
     args = parser.parse_args()
 
     # ── Auto-tune parallelism based on CPU count ──────────────────
@@ -384,6 +393,13 @@ Examples:
     # ── Reward shaping (sparse terminal) ───────────────────────────
     reward_fn = make_reward(fighter_index=0)
 
+    # ── Headed mode ────────────────────────────────────────────
+    ws_port = 0
+    max_view = 4  # max parallel env panels to show
+    if args.headed:
+        ws_port = args.ws_port
+        print(f"[Phase 2] HEADED MODE: WebSocket visualization on ws://localhost:{ws_port}")
+
     # ── VecEnv ─────────────────────────────────────────────────────
     # Choose backend based on env count:
     #   SubprocVecEnv: each env in its own process → true parallelism,
@@ -392,19 +408,40 @@ Examples:
     #   With shared_process=True, all DummyVecEnv envs share ONE TS subprocess
     #     which maximizes IPC throughput per process.
     use_subproc = args.n_envs >= 4
-    env_factory = SelfPlayEnvFactory(
-        pool=pool,
-        reward_fn=reward_fn,
-        fighter_index=0,
-    )
+
+    # Calculate how many envs to visualize
+    n_view = min(max_view, args.n_envs) if ws_port > 0 and use_subproc else (1 if ws_port > 0 else 0)
+    if n_view > 0:
+        port_list = ','.join(str(ws_port + i) for i in range(n_view))
+        print(f"[Phase 2]   {n_view} env(s) visible at ports {port_list}")
+        print(f"[Phase 2]   Open http://localhost:5173/training?port={port_list}")
 
     if use_subproc:
         # Each subprocess env shares ONE TS process within that subprocess
-        env_fns = [env_factory for _ in range(args.n_envs)]
+        # Assign sequential ws_ports for the first n_view envs
+        env_fns = []
+        for i in range(args.n_envs):
+            env_ws_port = (ws_port + i) if i < n_view else 0
+            factory = SelfPlayEnvFactory(
+                pool=pool,
+                reward_fn=reward_fn,
+                fighter_index=0,
+                ws_port=env_ws_port,
+            )
+            env_fns.append(factory)
         env = SubprocVecEnv(env_fns)
         print(f"[Phase 2] VecEnv: SubprocVecEnv ({args.n_envs} parallel processes)")
     else:
-        env_fns = [env_factory for _ in range(args.n_envs)]
+        env_fns = []
+        for i in range(args.n_envs):
+            # DummyVecEnv: all share one subprocess, so only first gets ws_port
+            factory = SelfPlayEnvFactory(
+                pool=pool,
+                reward_fn=reward_fn,
+                fighter_index=0,
+                ws_port=ws_port if i == 0 else 0,
+            )
+            env_fns.append(factory)
         env = DummyVecEnv(env_fns)
         print(f"[Phase 2] VecEnv: DummyVecEnv ({args.n_envs} sequential envs, 1 shared TS process)")
 
